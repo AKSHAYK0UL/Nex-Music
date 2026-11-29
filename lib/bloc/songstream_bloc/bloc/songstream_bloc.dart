@@ -1422,7 +1422,10 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
   List<Songmodel> _storeQuicksPicksList = [];
   bool _isRadioLoading = false;
   String? _reportedPlaybackVideoId;
-  String? _lastCompletedVideoId;
+  String? _trackedPlaybackVideoId;
+  int _accumulatedPlayedMs = 0;
+  Duration? _lastTrackedPosition;
+  DateTime? _lastTrackedWallTime;
   int _consecutiveAutoSkips = 0;
 
   bool isSameSong(Songmodel songData) {
@@ -1553,31 +1556,7 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
       if (position.inMilliseconds >= 500 && _songLoaded) {
         _consecutiveAutoSkips = 0;
       }
-      if (_songData != null && !_songData!.isLocal) {
-        final currentVid = _songData!.vId;
-        if (position.inSeconds >= 5 && _reportedPlaybackVideoId != currentVid) {
-          _reportedPlaybackVideoId = currentVid;
-          final parsedDur = _parseDurationSeconds(_songData!.duration);
-          final total = songDuration.inSeconds > 0
-              ? songDuration.inSeconds
-              : (parsedDur > 0 ? parsedDur : 180);
-          debugPrint(
-              '[PlaybackTracking] 5s listening threshold reached for "${_songData!.songName}" ($currentVid). Reporting play start & ATR to YouTube...');
-          _repository
-              .reportPlayback(
-            videoId: currentVid,
-            songDuration: total,
-            listenedSeconds: position.inSeconds,
-          )
-              .then((_) {
-            debugPrint(
-                '[PlaybackTracking] Active play reported to YouTube for: "${_songData?.songName}" ($currentVid)');
-          }).catchError((err) {
-            debugPrint(
-                '[PlaybackTracking] Error reporting active play for $currentVid: $err');
-          });
-        }
-      }
+      _trackPlaybackProgress(position);
       if (Platform.isWindows &&
           _audioPlayer.loopMode == LoopMode.one &&
           position.inSeconds == songDuration.inSeconds - 1) {
@@ -1723,7 +1702,7 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
 
         if (_playlistSongs.length > 1 && attempts < maxAttempts) {
           _currentSongIndex = (_currentSongIndex + 1) % _playlistSongs.length;
-          _reportedPlaybackVideoId = null;
+          _resetPlaybackTracking();
           _songData = _playlistSongs[_currentSongIndex];
           if (loadMoreRadioOnSkip &&
               _currentSongIndex >= _playlistSongs.length - 3 &&
@@ -1751,10 +1730,8 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
     }
 
     _consecutiveAutoSkips = 0;
-    _reportPreviousSongPlayback();
     await _resetAudioPlayer();
 
-    _reportedPlaybackVideoId = null;
     _songData = event.songData;
     debugPrint(
         '[PlaybackTracking]  User selected song: "${_songData!.songName}" (id: ${_songData!.vId}, dur: ${_songData!.duration}, isLocal: ${_songData!.isLocal})');
@@ -1780,9 +1757,7 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
       return;
     }
 
-    _reportPreviousSongPlayback();
     await _resetAudioPlayerWhenOnShuffle();
-    _reportedPlaybackVideoId = null;
     _songData = event.songData;
     debugPrint(
         '[PlaybackTracking] Next queue/shuffle song: "${_songData!.songName}" (id: ${_songData!.vId}, dur: ${_songData!.duration})');
@@ -1948,7 +1923,6 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
     }
 
     _consecutiveAutoSkips = 0;
-    _reportPreviousSongPlayback();
     // Complete reset of all state
     await _resetAudioPlayer();
 
@@ -1958,7 +1932,6 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
     _firstSongPlayedIndex = event.songIndex;
 
     // Set the song data
-    _reportedPlaybackVideoId = null;
     _songData = event.songData;
     _playlistSongs.add(_songData!);
     if (!_songData!.isLocal) {
@@ -2093,33 +2066,6 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
 
   void _onSongCompleted(
       SongCompletedEvent event, Emitter<SongstreamState> emit) {
-    if (_songData != null && !_songData!.isLocal) {
-      final currentVid = _songData!.vId;
-      final songTitle = _songData!.songName;
-      _lastCompletedVideoId = currentVid;
-      final parsedDur = _parseDurationSeconds(_songData!.duration);
-      final total = songDuration.inSeconds > 0
-          ? songDuration.inSeconds
-          : (parsedDur > 0 ? parsedDur : 180);
-      if (total > 0) {
-        debugPrint(
-            '[PlaybackTracking] Song completed naturally: "$songTitle" ($currentVid). Reporting full watchtime (${total}s) to YouTube...');
-        _repository
-            .reportPlayback(
-          videoId: currentVid,
-          songDuration: total,
-          listenedSeconds: total,
-        )
-            .then((_) {
-          debugPrint(
-              '[PlaybackTracking] Full completion registered with YouTube for: "$songTitle" ($currentVid)');
-        }).catchError((err) {
-          debugPrint(
-              '[PlaybackTracking] Error reporting completion for $currentVid: $err');
-        });
-      }
-    }
-
     if (_audioPlayer.loopMode == LoopMode.one && Platform.isWindows) {
       _audioPlayer.seek(Duration.zero);
       _audioPlayer.play();
@@ -2157,48 +2103,78 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
     return 0;
   }
 
-  void _reportPreviousSongPlayback() {
-    final prevSong = _songData;
-    if (prevSong == null || prevSong.isLocal) return;
-    if (prevSong.vId == _lastCompletedVideoId) {
-      _lastCompletedVideoId = null;
+  void _resetPlaybackTracking() {
+    _reportedPlaybackVideoId = null;
+    _trackedPlaybackVideoId = null;
+    _accumulatedPlayedMs = 0;
+    _lastTrackedPosition = null;
+    _lastTrackedWallTime = null;
+  }
+
+  // Tracks actual elapsed playback time and reports to YouTube Music once
+  // 30 seconds of the current song have been played.
+  void _trackPlaybackProgress(Duration position) {
+    final song = _songData;
+    if (song == null || song.isLocal || !_songLoaded) return;
+
+    final currentVid = song.vId;
+    final now = DateTime.now();
+
+    if (_trackedPlaybackVideoId != currentVid) {
+      _trackedPlaybackVideoId = currentVid;
+      _accumulatedPlayedMs = 0;
+      _lastTrackedPosition = position;
+      _lastTrackedWallTime = now;
       return;
     }
-    final listened = _audioPlayer.position.inSeconds;
-    if (listened < 5) {
-      debugPrint(
-          '[PlaybackTracking] Song changed before 5s ("${prevSong.songName}", listened: ${listened}s). Skipping history report.');
-      return;
+
+    if (_audioPlayer.playing &&
+        _lastTrackedPosition != null &&
+        _lastTrackedWallTime != null) {
+      final posDeltaMs = (position - _lastTrackedPosition!).inMilliseconds;
+      final wallDeltaMs = now.difference(_lastTrackedWallTime!).inMilliseconds;
+      // Only count normal forward playback (ignore seeks/jumps)
+      if (posDeltaMs > 0 && posDeltaMs <= wallDeltaMs + 1500) {
+        _accumulatedPlayedMs += posDeltaMs;
+      }
     }
 
-    final parsedDur = _parseDurationSeconds(prevSong.duration);
-    final total = songDuration.inSeconds > 0
-        ? songDuration.inSeconds
-        : (parsedDur > 0 ? parsedDur : (listened > 180 ? listened : 180));
+    _lastTrackedPosition = position;
+    _lastTrackedWallTime = now;
 
-    if (total <= 0) return;
+    if (_accumulatedPlayedMs >= 30000 &&
+        _reportedPlaybackVideoId != currentVid) {
+      _reportedPlaybackVideoId = currentVid;
+      final parsedDur = _parseDurationSeconds(song.duration);
+      final total = songDuration.inSeconds > 0
+          ? songDuration.inSeconds
+          : (parsedDur > 0 ? parsedDur : 180);
+      final listenedSecs =
+          (_accumulatedPlayedMs ~/ 1000).clamp(1, total > 0 ? total : 30);
 
-    debugPrint(
-        '[PlaybackTracking] Track switch/skip: "${prevSong.songName}" (${prevSong.vId}). Reporting ${listened}s / ${total}s listened to YouTube...');
-    _repository
-        .reportPlayback(
-      videoId: prevSong.vId,
-      songDuration: total,
-      listenedSeconds: listened,
-    )
-        .then((_) {
       debugPrint(
-          '[PlaybackTracking] Track switch watchtime registered for: "${prevSong.songName}"');
-    }).catchError((err) {
-      debugPrint(
-          '[PlaybackTracking] Error reporting previous song playback: $err');
-    });
+          '[PlaybackTracking] 30s played threshold reached for "${song.songName}" ($currentVid). Reporting playback to YouTube...');
+      _repository
+          .reportPlayback(
+        videoId: currentVid,
+        songDuration: total,
+        listenedSeconds: listenedSecs,
+      )
+          .then((_) {
+        debugPrint(
+            '[PlaybackTracking] Playback reported to YouTube for: "${song.songName}" ($currentVid)');
+      }).catchError((err) {
+        debugPrint(
+            '[PlaybackTracking] Error reporting playback for $currentVid: $err');
+      });
+    }
   }
 
   Future<void> _resetAudioPlayer() async {
     _songLoaded = false;
     _isPlaying = false;
     songDuration = Duration.zero;
+    _resetPlaybackTracking();
     try {
       await _audioPlayer.pause();
       await _audioPlayer.setVolume(0.0);
@@ -2429,7 +2405,6 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
     }
 
     _consecutiveAutoSkips = 0;
-    _reportPreviousSongPlayback();
     // Reset audio player
     await _resetAudioPlayer();
 
@@ -2448,7 +2423,6 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
     _storeQuicksPicksList.clear();
 
     // Set the song data
-    _reportedPlaybackVideoId = null;
     _songData = event.songData;
 
     await _loadAndPlayWithQueueFallback(emit);
