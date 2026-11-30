@@ -401,26 +401,26 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
                                       ),
                                       const SizedBox(width: 16),
                                       // --- INFO BUTTON ---
-                                      GestureDetector(
-                                        onTap: () => _showSongInfoDialog(
-                                          context,
-                                          songs,
-                                          totalSongs,
-                                        ),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(8),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white
-                                                .withValues(alpha: 0.2),
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: const Icon(
-                                            CupertinoIcons.info,
-                                            color: Colors.white,
-                                            size: 24,
-                                          ),
-                                        ),
-                                      ),
+                                      // GestureDetector(
+                                      //   onTap: () => _showSongInfoDialog(
+                                      //     context,
+                                      //     songs,
+                                      //     totalSongs,
+                                      //   ),
+                                      //   child: Container(
+                                      //     padding: const EdgeInsets.all(8),
+                                      //     decoration: BoxDecoration(
+                                      //       color: Colors.white
+                                      //           .withValues(alpha: 0.2),
+                                      //       shape: BoxShape.circle,
+                                      //     ),
+                                      //     child: const Icon(
+                                      //       CupertinoIcons.info,
+                                      //       color: Colors.white,
+                                      //       size: 24,
+                                      //     ),
+                                      //   ),
+                                      // ),
                                     ],
                                   ),
 
