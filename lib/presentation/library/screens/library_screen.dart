@@ -72,6 +72,16 @@ class LibraryScreen extends StatelessWidget {
                       context.pushNamed(RouterName.downloadedSongsName);
                     },
                   ),
+                  // Composer
+                  LibraryTile(
+                    // icon: Icons.lightbulb_outline ,
+                    // icon: Icons.auto_fix_high ,
+                    icon: CupertinoIcons.cube,
+                    title: "Composer",
+                    onTap: () {
+                      context.pushNamed(RouterName.composerName);
+                    },
+                  ),
                   // Podcasts
                   LibraryTile(
                     icon: CupertinoIcons.antenna_radiowaves_left_right,

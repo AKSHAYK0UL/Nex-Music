@@ -25,6 +25,7 @@ import 'package:nex_music/presentation/search/screens/search_screen.dart';
 import 'package:nex_music/presentation/setting/screen/phone_setting.dart';
 import 'package:nex_music/presentation/setting/screen/advanced_settings_screen.dart';
 import 'package:nex_music/presentation/setting/screen/settting.dart';
+import 'package:nex_music/presentation/composer/screens/composer_screen.dart';
 import 'package:nex_music/presentation/user_playlist/screens/user_playlist.dart';
 import 'package:nex_music/presentation/user_playlist/screens/user_playlist_songs.dart';
 
@@ -245,6 +246,11 @@ class AppRouter {
                         return const AudiobooksScreen();
                       },
                     ),
+                    GoRoute(
+                      path: RouterPath.composerRoute,
+                      name: RouterName.composerName,
+                      builder: (context, state) => const ComposerScreen(),
+                    ),
                   ],
                 ),
               ],
@@ -392,6 +398,7 @@ class RouterPath {
   static const String offlineDownloadsRoute = '/offline_downloads';
   static const String podcastsRoute = '/podcasts';
   static const String audioBooksRoute = '/audio-books';
+  static const String composerRoute = '/composer';
   static const String artistRoute = '/artist';
 }
 
@@ -427,5 +434,6 @@ class RouterName {
   static const String offlineDownloadsName = 'offlineDownloads';
   static const String podcastsName = 'podcasts';
   static const String audioBooksName = 'audioBooks';
+  static const String composerName = 'composer';
   static const String artistName = 'artist';
 }

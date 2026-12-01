@@ -9,6 +9,7 @@ class CollapsingTitleSliverAppBar extends StatelessWidget {
   final double bigTitleFontSize;
   final double smallTitleFontSize;
   final Color? backgroundColor;
+  final List<Widget> actions;
 
   const CollapsingTitleSliverAppBar({
     super.key,
@@ -20,6 +21,7 @@ class CollapsingTitleSliverAppBar extends StatelessWidget {
     this.bigTitleFontSize = 30.0,
     this.smallTitleFontSize = 17.0,
     this.backgroundColor,
+    this.actions = const [],
   });
 
   @override
@@ -142,6 +144,18 @@ class CollapsingTitleSliverAppBar extends StatelessWidget {
                         ],
                       ),
                     ),
+                  ),
+                ),
+
+              // ACTIONS (right side of toolbar row)
+              if (actions.isNotEmpty)
+                Positioned(
+                  right: 0,
+                  top: statusBarHeight,
+                  height: kToolbarHeight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: actions,
                   ),
                 ),
             ],
