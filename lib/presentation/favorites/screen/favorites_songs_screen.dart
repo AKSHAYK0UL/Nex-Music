@@ -77,6 +77,7 @@ class _FavoritesSongsScreenState extends State<FavoritesSongsScreen> {
                           songData: filteredSongs[index],
                           songIndex: index,
                           tabRouteENUM: TabRouteENUM.favorites,
+                          showSeparator: index != filteredSongs.length - 1,
                         );
                       },
                     );

@@ -53,6 +53,7 @@ class _SongsTabState extends State<SongsTab>
                 songIndex: index,
                 showDelete: false,
                 tabRouteENUM: TabRouteENUM.other,
+                showSeparator: index != state.searchedSongs.length - 1,
               );
             },
           );

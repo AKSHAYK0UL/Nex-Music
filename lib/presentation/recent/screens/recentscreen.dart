@@ -82,6 +82,7 @@ class _RecentScreenState extends State<RecentScreen> {
                         songData: filteredSongs[index],
                         songIndex: index,
                         tabRouteENUM: TabRouteENUM.recent,
+                        showSeparator: index != filteredSongs.length - 1,
                       );
                     },
                   );

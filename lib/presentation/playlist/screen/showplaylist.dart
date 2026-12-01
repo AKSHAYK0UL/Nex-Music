@@ -616,6 +616,7 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
                             songIndex: index,
                             playlistSongs: songs,
                             tabRouteENUM: TabRouteENUM.playlist,
+                            showSeparator: index != songs.length - 1,
                           );
                         },
                         childCount: songs.length + (isLoadingMore ? 1 : 0),

@@ -26,6 +26,6 @@ class ComposerPalette {
   Color get tertiary =>
       isDark ? const Color(0xFF8E8E93) : const Color(0xFF98989D);
   Color get separator =>
-      isDark ? const Color(0xFF38383A) : const Color(0xFFE5E5EA);
+      isDark ? const Color(0xFF38383A) : const Color(0xFFC0C0C6);
   Color get accentWash => accent.withValues(alpha: isDark ? 0.18 : 0.09);
 }

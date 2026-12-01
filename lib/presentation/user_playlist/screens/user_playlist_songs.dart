@@ -451,6 +451,7 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                             tabRouteENUM: TabRouteENUM.playlist,
                             playlistSongs: _playlistSongs,
                             playlistName: _playlistName,
+                            showSeparator: i != _playlistSongs.length - 1,
                           );
                         },
                         childCount: _playlistSongs.length,

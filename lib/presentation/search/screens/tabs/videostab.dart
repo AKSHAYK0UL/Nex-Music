@@ -65,6 +65,7 @@ class _VideostabState extends State<Videostab>
                 songIndex: index,
                 showDelete: false,
                 tabRouteENUM: TabRouteENUM.other,
+                showSeparator: index != state.searchedVideo.length - 1,
               );
             },
           );

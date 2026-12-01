@@ -87,16 +87,13 @@ class SongTile extends StatelessWidget {
                   style: TextStyle(
                     color: palette.tertiary,
                     fontSize: 10,
-                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
               Icon(
-                isPlaying
-                    ? Icons.pause_circle_filled
-                    : Icons.play_circle_outline,
-                color: isPlaying ? ComposerPalette.accent : palette.tertiary,
-                size: 23,
+                Icons.more_vert,
+                color: palette.tertiary,
+                size: 20,
               ),
             ],
           ),

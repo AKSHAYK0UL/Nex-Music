@@ -207,6 +207,8 @@ class _SavedSongsState extends State<SavedSongs>
                                     songIndex: index,
                                     tabRouteENUM: TabRouteENUM.download,
                                     playlistSongs: filteredSongs,
+                                    showSeparator:
+                                        index != filteredSongs.length - 1,
                                   ),
                                 ),
                           // Pending tab shows all pending tasks

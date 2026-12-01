@@ -40,6 +40,8 @@ class SongColumView extends StatelessWidget {
                 songData: songData,
                 songIndex: index,
                 tabRouteENUM: TabRouteENUM.other,
+                showSeparator: columnIndex < rowsPerColumn - 1 &&
+                    index + 1 < quickPicksLength,
               );
             } else {
               return const SizedBox();

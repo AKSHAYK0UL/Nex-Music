@@ -165,7 +165,7 @@ class UpcomingSongsBottomSheet extends StatelessWidget {
 
       return Flexible(
         child: ListView.builder(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.zero,
           itemCount: allPlaylistSongs.length + extraItemCount,
           physics: const BouncingScrollPhysics(),
           itemBuilder: (context, index) {
@@ -191,6 +191,7 @@ class UpcomingSongsBottomSheet extends StatelessWidget {
               isCurrent: isCurrent,
               tabRouteENUM: TabRouteENUM.upNext,
               showDelete: !isCurrent,
+              showSeparator: index != allPlaylistSongs.length - 1,
             );
 
             if (isCurrent) return tile;
@@ -226,7 +227,7 @@ class UpcomingSongsBottomSheet extends StatelessWidget {
         Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.1);
     return Container(
       height: 85,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       child: Row(
         children: [
           Container(
@@ -294,7 +295,7 @@ class UpcomingSongsBottomSheet extends StatelessWidget {
   Widget _buildLoadingState(BuildContext context) {
     return Flexible(
       child: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.zero,
         physics: const BouncingScrollPhysics(),
         itemCount: 6,
         itemBuilder: (context, index) => _buildShimmerItem(context),

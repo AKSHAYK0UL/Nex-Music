@@ -16,6 +16,7 @@ import 'package:nex_music/model/songmodel.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nex_music/bloc/user_playlist_bloc/bloc/user_playlist_bloc.dart';
 import 'package:nex_music/core/route/go_router/go_router.dart';
+import 'package:nex_music/presentation/composer/widgets/composer_palette.dart';
 
 class RecentSongTile extends StatefulWidget {
   final Songmodel songData;
@@ -25,6 +26,7 @@ class RecentSongTile extends StatefulWidget {
   final bool showDelete;
   final bool isCurrent;
   final String? playlistName;
+  final bool showSeparator;
 
   const RecentSongTile({
     super.key,
@@ -35,6 +37,7 @@ class RecentSongTile extends StatefulWidget {
     this.showDelete = true,
     this.isCurrent = false,
     this.playlistName,
+    this.showSeparator = true,
   });
 
   @override
@@ -227,156 +230,175 @@ class _RecentSongTileState extends State<RecentSongTile> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final palette = ComposerPalette.of(context);
+    final isCurrent = widget.isCurrent;
+    final accentColor = theme.colorScheme.primary;
 
-    return InkWell(
-      onTap: () {
-        final songstreamBloc = context.read<SongstreamBloc>();
-        final isSameLoading = songstreamBloc.isSameSongLoading(widget.songData);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () {
+              final songstreamBloc = context.read<SongstreamBloc>();
+              final isSameLoading =
+                  songstreamBloc.isSameSongLoading(widget.songData);
 
-        if (widget.tabRouteENUM == TabRouteENUM.upNext) {
-          context.pop();
-          if (!isSameLoading) {
-            songstreamBloc.add(
-              GetSongUrlOnShuffleEvent(
-                songData: widget.songData,
-              ),
-            );
-          }
-        } else if (widget.tabRouteENUM == TabRouteENUM.playlist ||
-            widget.tabRouteENUM == TabRouteENUM.download) {
-          if (!isSameLoading) {
-            songstreamBloc.add(
-              PlaySongFromPlaylistEvent(
-                songData: widget.songData,
-                songIndex: widget.songIndex,
-                playlistSongs: widget.playlistSongs!,
-              ),
-            );
-          }
-        } else {
-          if (!isSameLoading) {
-            songstreamBloc.add(
-              PlayIndividualSongEvent(
-                songData: widget.songData,
-                songIndex: widget.songIndex,
-              ),
-            );
-          }
-        }
+              if (widget.tabRouteENUM == TabRouteENUM.upNext) {
+                context.pop();
+                if (!isSameLoading) {
+                  songstreamBloc.add(
+                    GetSongUrlOnShuffleEvent(songData: widget.songData),
+                  );
+                }
+              } else if (widget.tabRouteENUM == TabRouteENUM.playlist ||
+                  widget.tabRouteENUM == TabRouteENUM.download) {
+                if (!isSameLoading) {
+                  songstreamBloc.add(
+                    PlaySongFromPlaylistEvent(
+                      songData: widget.songData,
+                      songIndex: widget.songIndex,
+                      playlistSongs: widget.playlistSongs!,
+                    ),
+                  );
+                }
+              } else {
+                if (!isSameLoading) {
+                  songstreamBloc.add(
+                    PlayIndividualSongEvent(
+                      songData: widget.songData,
+                      songIndex: widget.songIndex,
+                    ),
+                  );
+                }
+              }
 
-        if (widget.tabRouteENUM != TabRouteENUM.upNext) {
-          context.push(
-            RouterPath.audioPlayerRoute,
-            extra: {
-              "songindex": widget.songIndex,
-              'songdata': widget.songData,
-              'route': SongMiniPlayerRoute.songRoute,
-              'isplaylist': widget.tabRouteENUM == TabRouteENUM.playlist ||
-                  widget.tabRouteENUM == TabRouteENUM.download,
-              "quality": quality,
+              if (widget.tabRouteENUM != TabRouteENUM.upNext) {
+                context.push(
+                  RouterPath.audioPlayerRoute,
+                  extra: {
+                    'songindex': widget.songIndex,
+                    'songdata': widget.songData,
+                    'route': SongMiniPlayerRoute.songRoute,
+                    'isplaylist':
+                        widget.tabRouteENUM == TabRouteENUM.playlist ||
+                            widget.tabRouteENUM == TabRouteENUM.download,
+                    'quality': quality,
+                  },
+                );
+              }
             },
-          );
-        }
-      },
-      child: Container(
-        height: 85,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          color: widget.isCurrent
-              ? theme.colorScheme.primary.withValues(alpha: isDark ? 0.2 : 0.1)
-              : Colors.transparent,
-        ),
-        child: Row(
-          children: [
-            // Album Art
-            Container(
-              width: 70,
-              height: 70,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                color: theme.colorScheme.surface,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.1),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              child: Row(
+                children: [
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Container(
+                        width: 54,
+                        height: 54,
+                        foregroundDecoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.black.withValues(alpha: 0.07),
+                            width: 0.5,
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: SizedBox.expand(
+                            child: cacheImage(
+                              imageUrl: widget.songData.thumbnail,
+                              width: 54,
+                              height: 54,
+                              islocal: widget.songData.isLocal,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (isCurrent)
+                        Container(
+                          width: 54,
+                          height: 54,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.48),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.equalizer_rounded,
+                            color: Colors.white,
+                            size: 23,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        animatedText(
+                          text: widget.songData.songName,
+                          style: TextStyle(
+                            color: isCurrent
+                                ? ComposerPalette.accent
+                                : palette.label,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        animatedText(
+                          text: widget.songData.artist.name,
+                          style: TextStyle(
+                            color: palette.secondary,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (widget.songData.duration.isNotEmpty)
+                    Text(
+                      widget.songData.duration,
+                      style: TextStyle(
+                        color: palette.tertiary,
+                        fontSize: 10,
+                      ),
+                    ),
+                  const SizedBox(width: 4),
+                  InkWell(
+                    key: _menuButtonKey,
+                    onTap: () => _showOptionsMenu(context),
+                    customBorder: const CircleBorder(),
+                    child: CircleAvatar(
+                      backgroundColor: accentColor.withValues(alpha: 0.1),
+                      radius: 12,
+                      child: Icon(
+                        Icons.more_vert,
+                        color: accentColor,
+                        size: 18,
+                      ),
+                    ),
                   ),
                 ],
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: cacheImage(
-                  imageUrl: widget.songData.thumbnail,
-                  width: 70,
-                  height: 70,
-                  islocal: widget.songData.isLocal,
-                ),
-              ),
             ),
-            const SizedBox(width: 16),
-            // Text Content
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(
-                      color: theme.colorScheme.onSurface
-                          .withValues(alpha: isDark ? 0.18 : 0.12),
-                      width: 1.0,
-                    ),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          animatedText(
-                            text: widget.songData.songName,
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                              color: theme.colorScheme.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          animatedText(
-                            text: widget.songData.artist.name,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w400,
-                              color: theme.colorScheme.onSurface
-                                  .withValues(alpha: 0.55),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      key: _menuButtonKey,
-                      onPressed: () => _showOptionsMenu(context),
-                      icon: CircleAvatar(
-                        backgroundColor:
-                            theme.colorScheme.primary.withValues(alpha: 0.1),
-                        radius: 12,
-                        child: Icon(
-                          Icons.more_vert,
-                          color: theme.colorScheme.primary,
-                          size: 18,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
+        if (widget.showSeparator)
+          Padding(
+            padding: const EdgeInsets.only(left: 88, right: 20),
+            child: Divider(
+              height: 1,
+              thickness: 0.7,
+              color: palette.separator,
+            ),
+          ),
+      ],
     );
   }
 }
