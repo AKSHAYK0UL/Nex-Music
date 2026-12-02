@@ -8,8 +8,6 @@ import 'package:nex_music/enum/tab_route.dart';
 import 'package:nex_music/model/songmodel.dart';
 import 'package:nex_music/presentation/recent/widgets/recent_song_tile.dart';
 
-
-
 class RecentScreen extends StatefulWidget {
   const RecentScreen({super.key});
 
@@ -34,7 +32,6 @@ class _RecentScreenState extends State<RecentScreen> {
           return StreamBuilder<List<Songmodel>>(
             stream: state.recentPlayedStream,
             builder: (context, snapshot) {
-              
               // Loading State
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return Scaffold(
@@ -82,7 +79,6 @@ class _RecentScreenState extends State<RecentScreen> {
                         songData: filteredSongs[index],
                         songIndex: index,
                         tabRouteENUM: TabRouteENUM.recent,
-                        showSeparator: index != filteredSongs.length - 1,
                       );
                     },
                   );

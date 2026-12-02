@@ -66,7 +66,7 @@ dependencies:
   dart_ytmusic_api:
     git:
       url: https://github.com/AKSHAYK0UL/dart_ytmusic_api.git
-      ref: d9dcbd6a441b6dc3d21f710c56b5789c5b202661  
+      ref: 5af3e49529ef592ae9d89a3dda94f5c6a5df9496  
   youtube_explode_dart: 
     git:
       url: https://github.com/AKSHAYK0UL/Youtube-Client-Dart.git

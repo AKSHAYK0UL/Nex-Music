@@ -83,7 +83,8 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
       context: context,
       builder: (ctx) => CupertinoAlertDialog(
         title: const Text('Delete Playlist'),
-        content: Text('Are you sure you want to delete "$_playlistName"? This action cannot be undone.'),
+        content: Text(
+            'Are you sure you want to delete "$_playlistName"? This action cannot be undone.'),
         actions: [
           CupertinoDialogAction(
             child: const Text('Cancel'),
@@ -92,7 +93,9 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
           CupertinoDialogAction(
             isDestructiveAction: true,
             onPressed: () {
-              context.read<UserPlaylistBloc>().add(DeleteUserPlaylistEvent(playlistName: _playlistName));
+              context
+                  .read<UserPlaylistBloc>()
+                  .add(DeleteUserPlaylistEvent(playlistName: _playlistName));
               Navigator.pop(ctx); // Close dialog
               context.pop(); // Go back to library
               showSnackbar(context, "Playlist deleted");
@@ -130,14 +133,18 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
           }
 
           if (isLoading) {
-            return const Center(child: CupertinoActivityIndicator(color: Colors.red, radius: 15));
+            return const Center(
+                child:
+                    CupertinoActivityIndicator(color: Colors.red, radius: 15));
           }
 
           return StreamBuilder<List<Songmodel>>(
             stream: songStream,
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CupertinoActivityIndicator(color: Colors.red, radius: 15));
+                return const Center(
+                    child: CupertinoActivityIndicator(
+                        color: Colors.red, radius: 15));
               } else if (snapshot.hasError) {
                 return Center(child: Text(snapshot.error.toString()));
               }
@@ -150,7 +157,6 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                 controller: _scrollController,
                 physics: const BouncingScrollPhysics(),
                 slivers: [
-                 
                   SliverAppBar(
                     backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                     surfaceTintColor: Colors.transparent,
@@ -191,20 +197,16 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                     ),
                     centerTitle: true,
                     actions: [
-                     
                       IconButton(
                         onPressed: () async {
                           // await Share.share(
                           //     "Check out my playlist: $_playlistName");
-                            await SharePlus.instance.share(
-                        ShareParams(
-                          title:_playlistName ,
-                          
-                          text: "Check out my playlist: $_playlistName",
-                        ),
-                      );
-                        
-                       
+                          await SharePlus.instance.share(
+                            ShareParams(
+                              title: _playlistName,
+                              text: "Check out my playlist: $_playlistName",
+                            ),
+                          );
                         },
                         icon: Icon(
                           CupertinoIcons.share,
@@ -222,7 +224,6 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                       background: Stack(
                         fit: StackFit.expand,
                         children: [
-                         
                           Container(
                             height: 30,
                             color: Theme.of(context).scaffoldBackgroundColor,
@@ -243,8 +244,8 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                                               : kPrimary,
                                           widget.colorValue != null
                                               ? Color(widget.colorValue!)
-                                                  .withValues(alpha:0.6)
-                                              : kPrimary.withValues(alpha:0.6),
+                                                  .withValues(alpha: 0.6)
+                                              : kPrimary.withValues(alpha: 0.6),
                                         ],
                                         begin: Alignment.topLeft,
                                         end: Alignment.bottomRight,
@@ -256,23 +257,21 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                                     ),
                                   ),
                           ),
-                         
                           Container(
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
                                 begin: Alignment.topCenter,
                                 end: Alignment.bottomCenter,
                                 colors: [
-                                  Colors.black.withValues(alpha:0.1),
+                                  Colors.black.withValues(alpha: 0.1),
                                   Colors.transparent,
-                                  Colors.black.withValues(alpha:0.4),
-                                  Colors.black.withValues(alpha:0.85),
+                                  Colors.black.withValues(alpha: 0.4),
+                                  Colors.black.withValues(alpha: 0.85),
                                 ],
                                 stops: const [0.0, 0.4, 0.7, 1.0],
                               ),
                             ),
                           ),
-                         
                           Positioned(
                             bottom: 0,
                             left: 0,
@@ -281,7 +280,6 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                               
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 20),
@@ -304,13 +302,12 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                                   "$totalSongs SONGS",
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    color: Colors.white.withValues(alpha:0.7),
+                                    color: Colors.white.withValues(alpha: 0.7),
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                     letterSpacing: 0.5,
                                   ),
                                 ),
-                               
                                 Padding(
                                   padding:
                                       const EdgeInsets.fromLTRB(15, 0, 15, 10),
@@ -318,13 +315,14 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceBetween,
                                     children: [
-                                     
                                       GestureDetector(
-                                        onTap: () => _showDeleteConfirmation(context),
+                                        onTap: () =>
+                                            _showDeleteConfirmation(context),
                                         child: Container(
                                           padding: const EdgeInsets.all(8),
                                           decoration: BoxDecoration(
-                                            color: Colors.red.withValues(alpha: 0.2),
+                                            color: Colors.red
+                                                .withValues(alpha: 0.2),
                                             shape: BoxShape.circle,
                                           ),
                                           child: const Icon(
@@ -334,7 +332,6 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                                           ),
                                         ),
                                       ),
-                                     
                                       Row(
                                         children: [
                                           GestureDetector(
@@ -363,7 +360,7 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                                               width: 50,
                                               decoration: BoxDecoration(
                                                 color: Colors.white
-                                                    .withValues(alpha:0.2),
+                                                    .withValues(alpha: 0.2),
                                                 shape: BoxShape.circle,
                                               ),
                                               child: const Icon(
@@ -399,7 +396,7 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                                                 boxShadow: [
                                                   BoxShadow(
                                                     color: kPrimaryPink
-                                                        .withValues(alpha:0.4),
+                                                        .withValues(alpha: 0.4),
                                                     blurRadius: 15,
                                                     offset: const Offset(0, 5),
                                                   )
@@ -428,8 +425,6 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                       ),
                     ),
                   ),
-
-                 
                   if (_playlistSongs.isEmpty)
                     const SliverFillRemaining(
                       hasScrollBody: false,
@@ -451,14 +446,11 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                             tabRouteENUM: TabRouteENUM.playlist,
                             playlistSongs: _playlistSongs,
                             playlistName: _playlistName,
-                            showSeparator: i != _playlistSongs.length - 1,
                           );
                         },
                         childCount: _playlistSongs.length,
                       ),
                     ),
-
-                 
                   SliverPadding(
                       padding: EdgeInsets.only(bottom: bottomPadding + 20)),
                 ],
@@ -467,7 +459,6 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
           );
         },
       ),
-     
     );
   }
 }

@@ -37,9 +37,7 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
   @override
   void initState() {
     super.initState();
-    context
-        .read<PlaylistBloc>()
-        .add(GetPlaylistEvent(
+    context.read<PlaylistBloc>().add(GetPlaylistEvent(
           playlistId: widget.playlistData.playListId,
           playlistName: widget.playlistData.playlistName,
           isAlbum: widget.isAlbum,
@@ -220,8 +218,8 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
                       await SharePlus.instance.share(
                         ShareParams(
                           title: widget.playlistData.playlistName,
-                          
-                          text: "Check out this playlist: ${widget.playlistData.playlistName}\nhttps://music.youtube.com/playlist?list=${widget.playlistData.playListId}",
+                          text:
+                              "Check out this playlist: ${widget.playlistData.playlistName}\nhttps://music.youtube.com/playlist?list=${widget.playlistData.playListId}",
                         ),
                       );
                     },
@@ -459,7 +457,9 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
                                                       await repo.getPlayList(
                                                           widget.playlistData
                                                               .playListId,
-                                                          fetchIndex, isAlbum: widget.isAlbum);
+                                                          fetchIndex,
+                                                          isAlbum:
+                                                              widget.isAlbum);
                                                   if (data
                                                       .playlistSongs.isEmpty) {
                                                     break;
@@ -530,7 +530,9 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
                                                       await repo.getPlayList(
                                                           widget.playlistData
                                                               .playListId,
-                                                          fetchIndex, isAlbum: widget.isAlbum);
+                                                          fetchIndex,
+                                                          isAlbum:
+                                                              widget.isAlbum);
                                                   if (data
                                                       .playlistSongs.isEmpty) {
                                                     break;
@@ -616,7 +618,6 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
                             songIndex: index,
                             playlistSongs: songs,
                             tabRouteENUM: TabRouteENUM.playlist,
-                            showSeparator: index != songs.length - 1,
                           );
                         },
                         childCount: songs.length + (isLoadingMore ? 1 : 0),
@@ -692,195 +693,195 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
     );
   }
 
-  // --- Apple Style Info Dialog ---
-  void _showSongInfoDialog(
-      BuildContext context, List<Songmodel> songs, int totalSongs) {
-    // Logic to extract all unique artist names
-    String allArtists = "Various Artists";
-    if (songs.isNotEmpty) {
-      final Set<String> artistsSet = {};
-      // Add the playlist creator/main artist first
-      artistsSet.add(widget.playlistData.artistBasic.name);
+  //  Info Dialog
+//   void _showSongInfoDialog(
+//       BuildContext context, List<Songmodel> songs, int totalSongs) {
+//     // Logic to extract all unique artist names
+//     String allArtists = "Various Artists";
+//     if (songs.isNotEmpty) {
+//       final Set<String> artistsSet = {};
+//       // Add the playlist creator/main artist first
+//       artistsSet.add(widget.playlistData.artistBasic.name);
 
-      try {
-        // for (var s in songs) { artistsSet.add(s.artistName); }
-      } catch (e) {
-        // Fallback
-      }
-      allArtists = artistsSet.join(", ");
-    }
+//       try {
+//         // for (var s in songs) { artistsSet.add(s.artistName); }
+//       } catch (e) {
+//         // Fallback
+//       }
+//       allArtists = artistsSet.join(", ");
+//     }
 
-    showGeneralDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Dismiss',
-      barrierColor: Colors.black.withValues(alpha: 0.5),
-      transitionDuration: const Duration(milliseconds: 250),
-      pageBuilder: (context, animation, secondaryAnimation) {
-        return Center(
-          child: Material(
-            color: Colors.transparent,
-            child: ScaleTransition(
-              scale: CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeOutBack,
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-                  child: Container(
-                    width: 300,
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.of(context).size.height * 0.7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF9F9F9).withValues(alpha: 0.82),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.2),
-                        width: 0.5,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.2),
-                          blurRadius: 40,
-                          offset: const Offset(0, 20),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Header Content (Scrollable)
-                        Flexible(
-                          child: SingleChildScrollView(
-                            physics: const BouncingScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-                            child: Column(
-                              children: [
-                                // Thumbnail Shadow
-                                Container(
-                                  decoration: BoxDecoration(
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black
-                                            .withValues(alpha: 0.25),
-                                        blurRadius: 20,
-                                        offset: const Offset(0, 10),
-                                      ),
-                                    ],
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: cacheImage(
-                                      imageUrl: widget.playlistData.thumbnail,
-                                      width: 140,
-                                      height: 140,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 24),
+//     showGeneralDialog(
+//       context: context,
+//       barrierDismissible: true,
+//       barrierLabel: 'Dismiss',
+//       barrierColor: Colors.black.withValues(alpha: 0.5),
+//       transitionDuration: const Duration(milliseconds: 250),
+//       pageBuilder: (context, animation, secondaryAnimation) {
+//         return Center(
+//           child: Material(
+//             color: Colors.transparent,
+//             child: ScaleTransition(
+//               scale: CurvedAnimation(
+//                 parent: animation,
+//                 curve: Curves.easeOutBack,
+//               ),
+//               child: ClipRRect(
+//                 borderRadius: BorderRadius.circular(20),
+//                 child: BackdropFilter(
+//                   filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+//                   child: Container(
+//                     width: 300,
+//                     constraints: BoxConstraints(
+//                       maxHeight: MediaQuery.of(context).size.height * 0.7,
+//                     ),
+//                     decoration: BoxDecoration(
+//                       color: const Color(0xFFF9F9F9).withValues(alpha: 0.82),
+//                       borderRadius: BorderRadius.circular(20),
+//                       border: Border.all(
+//                         color: Colors.white.withValues(alpha: 0.2),
+//                         width: 0.5,
+//                       ),
+//                       boxShadow: [
+//                         BoxShadow(
+//                           color: Colors.black.withValues(alpha: 0.2),
+//                           blurRadius: 40,
+//                           offset: const Offset(0, 20),
+//                         ),
+//                       ],
+//                     ),
+//                     child: Column(
+//                       mainAxisSize: MainAxisSize.min,
+//                       children: [
+//                         // Header Content (Scrollable)
+//                         Flexible(
+//                           child: SingleChildScrollView(
+//                             physics: const BouncingScrollPhysics(),
+//                             padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+//                             child: Column(
+//                               children: [
+//                                 // Thumbnail Shadow
+//                                 Container(
+//                                   decoration: BoxDecoration(
+//                                     boxShadow: [
+//                                       BoxShadow(
+//                                         color: Colors.black
+//                                             .withValues(alpha: 0.25),
+//                                         blurRadius: 20,
+//                                         offset: const Offset(0, 10),
+//                                       ),
+//                                     ],
+//                                   ),
+//                                   child: ClipRRect(
+//                                     borderRadius: BorderRadius.circular(12),
+//                                     child: cacheImage(
+//                                       imageUrl: widget.playlistData.thumbnail,
+//                                       width: 140,
+//                                       height: 140,
+//                                     ),
+//                                   ),
+//                                 ),
+//                                 const SizedBox(height: 24),
 
-                                // Playlist Name
-                                Text(
-                                  widget.playlistData.playlistName,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.black,
-                                    letterSpacing: -0.5,
-                                    fontFamily: 'System',
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
+//                                 // Playlist Name
+//                                 Text(
+//                                   widget.playlistData.playlistName,
+//                                   textAlign: TextAlign.center,
+//                                   style: const TextStyle(
+//                                     fontSize: 20,
+//                                     fontWeight: FontWeight.w700,
+//                                     color: Colors.black,
+//                                     letterSpacing: -0.5,
+//                                     fontFamily: 'System',
+//                                   ),
+//                                 ),
+//                                 const SizedBox(height: 8),
 
-                                // Metadata
-                                Text(
-                                  "$totalSongs Songs",
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.grey.shade600,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
+//                                 // Metadata
+//                                 Text(
+//                                   "$totalSongs Songs",
+//                                   style: TextStyle(
+//                                     fontSize: 15,
+//                                     fontWeight: FontWeight.w500,
+//                                     color: Colors.grey.shade600,
+//                                   ),
+//                                 ),
+//                                 const SizedBox(height: 10),
 
-                                // Divider
-                                Divider(
-                                  height: 1,
-                                  color: Colors.grey.withValues(alpha: 0.4),
-                                ),
-                                const SizedBox(height: 10),
+//                                 // Divider
+//                                 Divider(
+//                                   height: 1,
+//                                   color: Colors.grey.withValues(alpha: 0.4),
+//                                 ),
+//                                 const SizedBox(height: 10),
 
-                                // Artists Header
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    "ARTISTS",
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.grey.shade500,
-                                      letterSpacing: 1.0,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
+//                                 // Artists Header
+//                                 Align(
+//                                   alignment: Alignment.centerLeft,
+//                                   child: Text(
+//                                     "ARTISTS",
+//                                     style: TextStyle(
+//                                       fontSize: 12,
+//                                       fontWeight: FontWeight.bold,
+//                                       color: Colors.grey.shade500,
+//                                       letterSpacing: 1.0,
+//                                     ),
+//                                   ),
+//                                 ),
+//                                 const SizedBox(height: 8),
 
-                                // Artists List Text
-                                Text(
-                                  allArtists,
-                                  textAlign: TextAlign.left,
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    height: 1.4,
-                                    color: Colors.black87,
-                                    fontWeight: FontWeight.w400,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+//                                 // Artists List Text
+//                                 Text(
+//                                   allArtists,
+//                                   textAlign: TextAlign.left,
+//                                   style: const TextStyle(
+//                                     fontSize: 15,
+//                                     height: 1.4,
+//                                     color: Colors.black87,
+//                                     fontWeight: FontWeight.w400,
+//                                   ),
+//                                 ),
+//                               ],
+//                             ),
+//                           ),
+//                         ),
 
-                        // Bottom Actions (Pinned)
-                        Container(
-                          decoration: BoxDecoration(
-                            border: Border(
-                              top: BorderSide(
-                                  color: Colors.grey.withValues(alpha: 0.2)),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: CupertinoButton(
-                                  padding: EdgeInsets.zero,
-                                  onPressed: () => Navigator.pop(context),
-                                  child: const Text(
-                                    "Close",
-                                    style: TextStyle(
-                                      color: Color(0xFF007AFF), // iOS Blue
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
+//                         // Bottom Actions (Pinned)
+//                         Container(
+//                           decoration: BoxDecoration(
+//                             border: Border(
+//                               top: BorderSide(
+//                                   color: Colors.grey.withValues(alpha: 0.2)),
+//                             ),
+//                           ),
+//                           child: Row(
+//                             children: [
+//                               Expanded(
+//                                 child: CupertinoButton(
+//                                   padding: EdgeInsets.zero,
+//                                   onPressed: () => Navigator.pop(context),
+//                                   child: const Text(
+//                                     "Close",
+//                                     style: TextStyle(
+//                                       color: Color(0xFF007AFF), // iOS Blue
+//                                       fontSize: 17,
+//                                       fontWeight: FontWeight.w600,
+//                                     ),
+//                                   ),
+//                                 ),
+//                               ),
+//                             ],
+//                           ),
+//                         ),
+//                       ],
+//                     ),
+//                   ),
+//                 ),
+//               ),
+//             ),
+//           ),
+//         );
+//       },
+//     );
+//   }
 }

@@ -191,7 +191,6 @@ class UpcomingSongsBottomSheet extends StatelessWidget {
               isCurrent: isCurrent,
               tabRouteENUM: TabRouteENUM.upNext,
               showDelete: !isCurrent,
-              showSeparator: index != allPlaylistSongs.length - 1,
             );
 
             if (isCurrent) return tile;

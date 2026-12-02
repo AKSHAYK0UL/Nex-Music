@@ -30,7 +30,9 @@ class _VideostabState extends State<Videostab>
     final currentState = context.read<VideoBloc>().state;
     if (currentState.runtimeType != VideosResultState &&
         currentState.runtimeType != LoadingState) {
-      context.read<VideoBloc>().add(SearchInVideoEvent(inputText: widget.inputText));
+      context
+          .read<VideoBloc>()
+          .add(SearchInVideoEvent(inputText: widget.inputText));
     }
   }
 
@@ -43,7 +45,7 @@ class _VideostabState extends State<Videostab>
         if (state is LoadingState) {
           return loadingDisk();
         }
-        
+
         if (state is VideosResultState) {
           if (state.searchedVideo.isEmpty) {
             return const Center(
@@ -65,12 +67,11 @@ class _VideostabState extends State<Videostab>
                 songIndex: index,
                 showDelete: false,
                 tabRouteENUM: TabRouteENUM.other,
-                showSeparator: index != state.searchedVideo.length - 1,
               );
             },
           );
         }
-        
+
         return const SizedBox();
       },
     );

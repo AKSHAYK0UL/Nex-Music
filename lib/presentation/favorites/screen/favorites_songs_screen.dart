@@ -77,7 +77,6 @@ class _FavoritesSongsScreenState extends State<FavoritesSongsScreen> {
                           songData: filteredSongs[index],
                           songIndex: index,
                           tabRouteENUM: TabRouteENUM.favorites,
-                          showSeparator: index != filteredSongs.length - 1,
                         );
                       },
                     );
@@ -86,7 +85,7 @@ class _FavoritesSongsScreenState extends State<FavoritesSongsScreen> {
               },
             );
           }
-          
+
           return const Center(
             child: CupertinoActivityIndicator(
               color: Colors.red,
@@ -113,10 +112,10 @@ class _EmptyFavoritesView extends StatelessWidget {
             Icon(
               CupertinoIcons.heart,
               size: 80,
-              color: Colors.red.withValues(alpha:0.8),
+              color: Colors.red.withValues(alpha: 0.8),
             ),
             const SizedBox(height: 25),
-             Text(
+            Text(
               "Add Your Favorite Songs",
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -132,11 +131,14 @@ class _EmptyFavoritesView extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 15,
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.6),
                 height: 1.4,
               ),
             ),
-            const SizedBox(height: 100), 
+            const SizedBox(height: 100),
           ],
         ),
       ),

@@ -40,8 +40,6 @@ class SongColumView extends StatelessWidget {
                 songData: songData,
                 songIndex: index,
                 tabRouteENUM: TabRouteENUM.other,
-                showSeparator: columnIndex < rowsPerColumn - 1 &&
-                    index + 1 < quickPicksLength,
               );
             } else {
               return const SizedBox();
@@ -59,7 +57,7 @@ class FeaturedCarousel extends StatelessWidget {
 
   const FeaturedCarousel({super.key, required this.songs});
 
-  static const double tileHeight = 85.0;
+  static const double tileHeight = 71.0;
 
   @override
   Widget build(BuildContext context) {

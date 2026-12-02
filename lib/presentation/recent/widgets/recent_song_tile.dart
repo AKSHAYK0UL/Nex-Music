@@ -26,7 +26,6 @@ class RecentSongTile extends StatefulWidget {
   final bool showDelete;
   final bool isCurrent;
   final String? playlistName;
-  final bool showSeparator;
 
   const RecentSongTile({
     super.key,
@@ -37,7 +36,6 @@ class RecentSongTile extends StatefulWidget {
     this.showDelete = true,
     this.isCurrent = false,
     this.playlistName,
-    this.showSeparator = true,
   });
 
   @override
@@ -389,15 +387,14 @@ class _RecentSongTileState extends State<RecentSongTile> {
             ),
           ),
         ),
-        if (widget.showSeparator)
-          Padding(
-            padding: const EdgeInsets.only(left: 88, right: 20),
-            child: Divider(
-              height: 1,
-              thickness: 0.7,
-              color: palette.separator,
-            ),
+        Padding(
+          padding: const EdgeInsets.only(left: 88, right: 20),
+          child: Divider(
+            height: 1,
+            thickness: 0.7,
+            color: palette.separator,
           ),
+        ),
       ],
     );
   }

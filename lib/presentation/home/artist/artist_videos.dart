@@ -42,7 +42,6 @@ class ArtistVideos extends StatelessWidget {
                       songIndex: index,
                       showDelete: false,
                       tabRouteENUM: TabRouteENUM.other,
-                      showSeparator: index != state.artistVidoes.length - 1,
                     );
                   },
                 );

@@ -8,7 +8,8 @@ import 'package:nex_music/presentation/recent/widgets/recent_song_tile.dart';
 class SongsTab extends StatefulWidget {
   final String inputText;
   final double screenSize;
-  const SongsTab({super.key, required this.inputText, required this.screenSize});
+  const SongsTab(
+      {super.key, required this.inputText, required this.screenSize});
 
   @override
   State<SongsTab> createState() => _SongsTabState();
@@ -40,7 +41,9 @@ class _SongsTabState extends State<SongsTab>
         if (state is songbloc.LoadingState) return loadingDisk();
         if (state is songbloc.SongsResultState) {
           if (state.searchedSongs.isEmpty) {
-            return const Center(child: Text("No songs found", style: TextStyle(color: Colors.grey)));
+            return const Center(
+                child: Text("No songs found",
+                    style: TextStyle(color: Colors.grey)));
           }
 
           return ListView.builder(
@@ -53,7 +56,6 @@ class _SongsTabState extends State<SongsTab>
                 songIndex: index,
                 showDelete: false,
                 tabRouteENUM: TabRouteENUM.other,
-                showSeparator: index != state.searchedSongs.length - 1,
               );
             },
           );
