@@ -413,8 +413,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "5af3e49529ef592ae9d89a3dda94f5c6a5df9496"
-      resolved-ref: "5af3e49529ef592ae9d89a3dda94f5c6a5df9496"
+      ref: afa0f20f106c099a9a10af63fea310a53b4d2bec
+      resolved-ref: afa0f20f106c099a9a10af63fea310a53b4d2bec
       url: "https://github.com/AKSHAYK0UL/dart_ytmusic_api.git"
     source: git
     version: "1.4.0"

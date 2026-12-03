@@ -23,17 +23,22 @@ class HomesectionBloc extends Bloc<HomesectionEvent, HomesectionState> {
     on<RefreshHomeSilentlyEvent>(_refreshHomeSilently);
   }
 
+  Future<String> _resolveInputPrompt() async {
+    if (_hiveDataBaseSingleton.recommendationStatus) {
+      return await recommendationPrompt(_dbRepository)
+          .catchError((_) => DEFAULT_PROMPT);
+    }
+    return DEFAULT_PROMPT;
+  }
+
   Future<void> _getHomeSectionData(
       GetHomeSectonDataEvent event, Emitter<HomesectionState> emit) async {
     emit(LoadingState());
     try {
-      String inputPrompt = DEFAULT_PROMPT;
-      if (_hiveDataBaseSingleton.recommendationStatus) {
-        inputPrompt = await recommendationPrompt(_dbRepository);
-      }
-
-      final homeSectionData =
-          await _repository.homeScreenSongsList(inputPrompt);
+      final homeSectionData = await _repository.homeScreenSongsList(
+        DEFAULT_PROMPT,
+        inputPromptLoader: _resolveInputPrompt,
+      );
 
       final playlistsSet = homeSectionData.playlist.toSet();
 
@@ -76,13 +81,10 @@ class HomesectionBloc extends Bloc<HomesectionEvent, HomesectionState> {
   Future<void> _refreshHomeSilently(
       RefreshHomeSilentlyEvent event, Emitter<HomesectionState> emit) async {
     try {
-      String inputPrompt = DEFAULT_PROMPT;
-      if (_hiveDataBaseSingleton.recommendationStatus) {
-        inputPrompt = await recommendationPrompt(_dbRepository);
-      }
-
-      final homeSectionData =
-          await _repository.homeScreenSongsList(inputPrompt);
+      final homeSectionData = await _repository.homeScreenSongsList(
+        DEFAULT_PROMPT,
+        inputPromptLoader: _resolveInputPrompt,
+      );
 
       final playlistsSet = homeSectionData.playlist.toSet();
 

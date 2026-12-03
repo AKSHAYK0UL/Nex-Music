@@ -149,11 +149,17 @@ class Repository {
         List<PlayListmodel> nonstopPunjabiMashup,
         List<PlayListmodel> nonstopHindiMashup,
         List<PlayListmodel> nonstopEnglishMashup,
-      })> homeScreenSongsList(String inputPrompt) async {
+      })> homeScreenSongsList(
+    String inputPrompt, {
+    Future<String> Function()? inputPromptLoader,
+  }) async {
     final quality = _dbInstance.getData;
 
-    // Fetch main home data (getHome(country:'IN')) + search-based quick picks in parallel
-    final networkData = await _dataProvider.homeScreenSongs(inputPrompt);
+    // Fetch main home data (and fallback quick picks only if home has no songs)
+    final networkData = await _dataProvider.homeScreenSongs(
+      inputPrompt,
+      inputPromptLoader: inputPromptLoader,
+    );
 
     final homeSections = networkData.homeSectionData;
 

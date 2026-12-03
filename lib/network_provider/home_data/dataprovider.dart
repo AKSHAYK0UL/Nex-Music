@@ -108,7 +108,10 @@ class DataProvider {
       ({
         List<yt.HomeSection> homeSectionData,
         List<yt.SongDetailed> quickPicks
-      })> homeScreenSongs(String inputPrompt) async {
+      })> homeScreenSongs(
+    String inputPrompt, {
+    Future<String> Function()? inputPromptLoader,
+  }) async {
     await _ensureInitialized();
     final isRecommendationOn =
         HiveDataBaseSingleton.instance.recommendationStatus;
@@ -122,16 +125,18 @@ class DataProvider {
     debugPrint(
         '[YTRecommendations] Fetching home feed. RecommendationsOn=$isRecommendationOn, HasCookies=${savedCookies != null && savedCookies.isNotEmpty}, Authenticated=${_ytMusic.isAuthenticated}, SapisidLoaded=${_ytMusic.sapisid != null}');
 
-    final fetchedData = await Future.wait(
-      [
-        _ytMusic.getHome(country: isRecommendationOn ? null : 'IN'),
-        _ytMusic.searchSongs(inputPrompt),
-      ],
-    );
-
     final homeSectionData =
-        fetchedData[0] as List<yt.HomeSection>; //PlayList, Album
-    final quickPicks = fetchedData[1] as List<yt.SongDetailed>; ////Quick Picks
+        await _ytMusic.getHome(country: isRecommendationOn ? null : 'IN');
+
+    // Only run the search-based quick picks fallback if home shelves returned no songs.
+    final hasSongsInHome = homeSectionData.any(
+      (s) => s.contents.whereType<yt.SongDetailed>().isNotEmpty,
+    );
+    final quickPicks = hasSongsInHome
+        ? const <yt.SongDetailed>[]
+        : await _ytMusic.searchSongs(
+            inputPromptLoader != null ? await inputPromptLoader() : inputPrompt,
+          );
 
     debugPrint(
         '[YTRecommendations] Loaded ${homeSectionData.length} home shelves from YouTube Music:');
@@ -185,41 +190,49 @@ class DataProvider {
 
   //search in songs
   Future<List<yt.SongDetailed>> searchSong(String inputText) async {
+    await _ensureInitialized();
     return await _ytMusic.searchSongs(inputText);
   }
 
   //search in videos
   Future<List<yt.VideoDetailed>> searchVideo(String inputText) async {
+    await _ensureInitialized();
     return await _ytMusic.searchVideos(inputText);
   }
 
   //search In playlist
   Future<List<yt.PlaylistDetailed>> searchPlaylist(String inputText) async {
+    await _ensureInitialized();
     return await _ytMusic.searchPlaylists(inputText);
   }
 
   //search artist
   Future<List<yt.ArtistDetailed>> searchArtist(String inputText) async {
+    await _ensureInitialized();
     return await _ytMusic.searchArtists(inputText);
   }
 
   //search Albums
   Future<List<AlbumDetailed>> searchAlbums(String inputText) async {
+    await _ensureInitialized();
     return await _ytMusic.searchAlbums(inputText);
   }
 
   //get Artist songs
   Future<List<yt.SongDetailed>> getArtistSongs(String artistId) async {
+    await _ensureInitialized();
     return await _ytMusic.getArtistSongs(artistId);
   }
 
   //get artist album
   Future<List<AlbumDetailed>> getArtistAlbums(String artistId) async {
+    await _ensureInitialized();
     return await _ytMusic.getArtistAlbums(artistId);
   }
 
   //get artist full details
   Future<yt.ArtistFull> getArtist(String artistId) async {
+    await _ensureInitialized();
     return await _ytMusic.getArtist(artistId);
   }
 
