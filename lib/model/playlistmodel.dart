@@ -5,11 +5,15 @@ class PlayListmodel {
   final String playlistName;
   final ArtistBasic artistBasic;
   final String thumbnail;
+  final String? date;
+  final int? views;
 
   PlayListmodel({
     required this.playListId,
     required this.playlistName,
     required this.artistBasic,
     required this.thumbnail,
+    this.date,
+    this.views,
   });
 }

@@ -8,6 +8,7 @@ import 'package:nex_music/bloc/searchedplaylist_bloc/bloc/searchedplaylist_bloc.
 import 'package:nex_music/bloc/song_bloc/bloc/song_bloc.dart' as songbloc;
 import 'package:nex_music/bloc/video_bloc/bloc/video_bloc.dart';
 import 'package:nex_music/core/route/go_router/go_router.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/presentation/search/screens/tabs/albumtab.dart';
 import 'package:nex_music/presentation/search/screens/tabs/artisttab.dart';
 import 'package:nex_music/presentation/search/screens/tabs/playlisttab.dart';
@@ -38,6 +39,8 @@ class _SearchResultTabState extends State<SearchResultTab>
   late final SearchedplaylistBloc _searchedplaylistBloc;
   late final ArtistBloc _artistBloc;
   late final TabController _tabController;
+  ResultSortOption _sortOption = ResultSortOption.relevance;
+  late int _activeTabIndex;
 
   @override
   void initState() {
@@ -49,11 +52,20 @@ class _SearchResultTabState extends State<SearchResultTab>
     _searchAlbumBloc = SearchAlbumBloc(repo);
     _searchedplaylistBloc = SearchedplaylistBloc(repo);
     _artistBloc = ArtistBloc(repo);
+    _activeTabIndex = widget.initialTabIndex;
     _tabController = TabController(
       length: 5,
       vsync: this,
       initialIndex: widget.initialTabIndex,
-    );
+    )..addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    if (_activeTabIndex != _tabController.index) {
+      setState(() {
+        _activeTabIndex = _tabController.index;
+      });
+    }
   }
 
   @override
@@ -75,6 +87,7 @@ class _SearchResultTabState extends State<SearchResultTab>
     _searchAlbumBloc.close();
     _searchedplaylistBloc.close();
     _artistBloc.close();
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     super.dispose();
   }
@@ -117,8 +130,12 @@ class _SearchResultTabState extends State<SearchResultTab>
                   },
                   child: IgnorePointer(
                     child: Padding(
-                      padding: const EdgeInsets.only(
-                          left: 0.0, right: 16.0, bottom: 10.0, top: 10.0),
+                      padding: EdgeInsets.only(
+                        left: 0.0,
+                        right: _activeTabIndex == 4 ? 16.0 : 0.0,
+                        bottom: 10.0,
+                        top: 10.0,
+                      ),
                       child: CupertinoSearchTextField(
                         enabled: true,
                         cursorColor: theme.colorScheme.primary,
@@ -132,6 +149,20 @@ class _SearchResultTabState extends State<SearchResultTab>
                     ),
                   ),
                 ),
+                actions: [
+                  if (_activeTabIndex != 4)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8.0),
+                      child: ResultFilterMenuButton(
+                        selectedOption: _sortOption,
+                        supportsDuration:
+                            _activeTabIndex == 0 || _activeTabIndex == 1,
+                        onSelected: (option) {
+                          setState(() => _sortOption = option);
+                        },
+                      ),
+                    ),
+                ],
                 bottom: TabBar(
                   controller: _tabController,
                   isScrollable: true,
@@ -160,10 +191,26 @@ class _SearchResultTabState extends State<SearchResultTab>
           body: TabBarView(
             controller: _tabController,
             children: [
-              SongsTab(inputText: widget.searchText, screenSize: screenSize),
-              Videostab(inputText: widget.searchText, screenSize: screenSize),
-              AlbumTab(inputText: widget.searchText, screenSize: screenSize),
-              PlaylistTab(inputText: widget.searchText, screenSize: screenSize),
+              SongsTab(
+                inputText: widget.searchText,
+                screenSize: screenSize,
+                sortOption: _sortOption,
+              ),
+              Videostab(
+                inputText: widget.searchText,
+                screenSize: screenSize,
+                sortOption: _sortOption,
+              ),
+              AlbumTab(
+                inputText: widget.searchText,
+                screenSize: screenSize,
+                sortOption: _sortOption,
+              ),
+              PlaylistTab(
+                inputText: widget.searchText,
+                screenSize: screenSize,
+                sortOption: _sortOption,
+              ),
               ArtistTab(inputText: widget.searchText, screenSize: screenSize),
             ],
           ),

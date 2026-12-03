@@ -2,17 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:nex_music/bloc/video_bloc/bloc/video_bloc.dart';
 import 'package:nex_music/core/ui_component/loading_disk.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/enum/tab_route.dart';
 import 'package:nex_music/presentation/recent/widgets/recent_song_tile.dart';
 
 class Videostab extends StatefulWidget {
   final String inputText;
   final double screenSize;
+  final ResultSortOption sortOption;
 
   const Videostab({
     super.key,
     required this.inputText,
     required this.screenSize,
+    this.sortOption = ResultSortOption.relevance,
   });
 
   @override
@@ -56,17 +59,23 @@ class _VideostabState extends State<Videostab>
             );
           }
 
-          return ListView.builder(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            physics: const BouncingScrollPhysics(),
-            itemCount: state.searchedVideo.length,
-            itemBuilder: (context, index) {
-              final songData = state.searchedVideo[index];
-              return RecentSongTile(
-                songData: songData,
-                songIndex: index,
-                showDelete: false,
-                tabRouteENUM: TabRouteENUM.other,
+          return ResultFilterWrapper.songs(
+            items: state.searchedVideo,
+            sortOption: widget.sortOption,
+            builder: (context, filteredVideos) {
+              return ListView.builder(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                physics: const BouncingScrollPhysics(),
+                itemCount: filteredVideos.length,
+                itemBuilder: (context, index) {
+                  final songData = filteredVideos[index];
+                  return RecentSongTile(
+                    songData: songData,
+                    songIndex: index,
+                    showDelete: false,
+                    tabRouteENUM: TabRouteENUM.other,
+                  );
+                },
               );
             },
           );

@@ -1,7 +1,6 @@
 import 'dart:collection';
 
 import 'package:dart_ytmusic_api/types.dart';
-import 'package:flutter/widgets.dart';
 import 'package:nex_music/enum/quality.dart';
 import 'package:nex_music/helper_function/general/thumbnail.dart';
 import 'package:nex_music/helper_function/general/timeformate.dart';
@@ -24,6 +23,8 @@ class RepositoryHelperFunction {
           artist: quickPicksDataObj.artist,
           thumbnail: getThumbnail(quickPicksDataObj.thumbnails, quality),
           duration: timeFormate(quickPicksDataObj.duration ?? 0),
+          date: quickPicksDataObj.date,
+          views: quickPicksDataObj.views,
         ),
       );
     }
@@ -141,6 +142,8 @@ class RepositoryHelperFunction {
           playlistName: playlist.name,
           artistBasic: playlist.artist,
           thumbnail: getThumbnail(playlist.thumbnails),
+          date: playlist.date,
+          views: playlist.views,
         ),
       );
     }
@@ -172,6 +175,8 @@ class RepositoryHelperFunction {
           playlistName: data.name,
           artistBasic: data.artist,
           thumbnail: getThumbnail(data.thumbnails),
+          date: data.date ?? data.year?.toString(),
+          views: data.views,
         ),
       );
     }
@@ -189,6 +194,8 @@ class RepositoryHelperFunction {
       artist: video.artist,
       thumbnail: getThumbnail(video.thumbnails, quality),
       duration: timeFormate(video.duration ?? 0),
+      date: video.date,
+      views: video.views,
     );
   }
 
@@ -213,6 +220,8 @@ class RepositoryHelperFunction {
       artist: song.artist,
       thumbnail: getThumbnail(song.thumbnails, quality),
       duration: timeFormate(song.duration ?? 0),
+      date: song.date,
+      views: song.views,
     );
   }
 

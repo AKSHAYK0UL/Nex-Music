@@ -2,16 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:nex_music/bloc/searchedplaylist_bloc/bloc/searchedplaylist_bloc.dart';
 import 'package:nex_music/core/ui_component/loading_disk.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/presentation/home/widget/home_playlist.dart';
 
 class PlaylistTab extends StatefulWidget {
   final String inputText;
   final double screenSize;
+  final ResultSortOption sortOption;
 
   const PlaylistTab({
     super.key,
     required this.inputText,
     required this.screenSize,
+    this.sortOption = ResultSortOption.relevance,
   });
 
   @override
@@ -44,19 +47,24 @@ class _PlaylistTabState extends State<PlaylistTab>
         if (state is PlaylistDataState) {
           if (state.playlist.isEmpty) return _buildEmptyState("No playlists found");
 
-          return GridView.builder(
-            padding: const EdgeInsets.all(20),
-            physics: const BouncingScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: 24,
-              crossAxisSpacing: 16,
-              childAspectRatio: 0.78,
-            ),
-            itemCount: state.playlist.length,
-            itemBuilder: (context, index) {
-              // return PlaylistGridView(playList: state.playlist[index]);
-              return HomePlaylist(playList: state.playlist[index]);
+          return ResultFilterWrapper.playlists(
+            items: state.playlist,
+            sortOption: widget.sortOption,
+            builder: (context, filteredPlaylists) {
+              return GridView.builder(
+                padding: const EdgeInsets.all(20),
+                physics: const BouncingScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 24,
+                  crossAxisSpacing: 16,
+                  childAspectRatio: 0.78,
+                ),
+                itemCount: filteredPlaylists.length,
+                itemBuilder: (context, index) {
+                  return HomePlaylist(playList: filteredPlaylists[index]);
+                },
+              );
             },
           );
         }

@@ -2,14 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:nex_music/bloc/song_bloc/bloc/song_bloc.dart' as songbloc;
 import 'package:nex_music/core/ui_component/loading_disk.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/enum/tab_route.dart';
 import 'package:nex_music/presentation/recent/widgets/recent_song_tile.dart';
 
 class SongsTab extends StatefulWidget {
   final String inputText;
   final double screenSize;
-  const SongsTab(
-      {super.key, required this.inputText, required this.screenSize});
+  final ResultSortOption sortOption;
+  const SongsTab({
+    super.key,
+    required this.inputText,
+    required this.screenSize,
+    this.sortOption = ResultSortOption.relevance,
+  });
 
   @override
   State<SongsTab> createState() => _SongsTabState();
@@ -46,16 +52,22 @@ class _SongsTabState extends State<SongsTab>
                     style: TextStyle(color: Colors.grey)));
           }
 
-          return ListView.builder(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            physics: const BouncingScrollPhysics(),
-            itemCount: state.searchedSongs.length,
-            itemBuilder: (context, index) {
-              return RecentSongTile(
-                songData: state.searchedSongs[index],
-                songIndex: index,
-                showDelete: false,
-                tabRouteENUM: TabRouteENUM.other,
+          return ResultFilterWrapper.songs(
+            items: state.searchedSongs,
+            sortOption: widget.sortOption,
+            builder: (context, filteredSongs) {
+              return ListView.builder(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                physics: const BouncingScrollPhysics(),
+                itemCount: filteredSongs.length,
+                itemBuilder: (context, index) {
+                  return RecentSongTile(
+                    songData: filteredSongs[index],
+                    songIndex: index,
+                    showDelete: false,
+                    tabRouteENUM: TabRouteENUM.other,
+                  );
+                },
               );
             },
           );

@@ -106,6 +106,8 @@ class Songmodel extends Equatable {
   final ArtistBasic artist;
   final String thumbnail;
   final String duration;
+  final String? date;
+  final int? views;
   final Timestamp? timestamp;
 
   final bool isLocal;
@@ -118,6 +120,8 @@ class Songmodel extends Equatable {
     required this.artist,
     required this.thumbnail,
     required this.duration,
+    this.date,
+    this.views,
     this.timestamp,
     this.isLocal = false,
     this.localFilePath,
@@ -149,6 +153,8 @@ class Songmodel extends Equatable {
         artist: ArtistBasic.fromMap(json["artist"]),
         thumbnail: json["thumbnail"],
         duration: json["duration"],
+        date: json["date"]?.toString(),
+        views: (json["views"] as num?)?.toInt(),
         timestamp: ts,
         isLocal: json["isLocal"] ?? false,
         localFilePath: json["localFilePath"],
@@ -162,6 +168,8 @@ class Songmodel extends Equatable {
       "artist": {"name": artist.name, "artistId": artist.artistId},
       "thumbnail": thumbnail,
       "duration": duration,
+      "date": date,
+      "views": views,
       "timestamp": timestamp?.toDate().toIso8601String(),
       "isLocal": isLocal,
       "localFilePath": localFilePath,
@@ -179,6 +187,8 @@ class Songmodel extends Equatable {
     ArtistBasic? artist,
     String? thumbnail,
     String? duration,
+    String? date,
+    int? views,
     Timestamp? timestamp,
     bool? isLocal,
     String? localFilePath,
@@ -190,6 +200,8 @@ class Songmodel extends Equatable {
       artist: artist ?? this.artist,
       thumbnail: thumbnail ?? this.thumbnail,
       duration: duration ?? this.duration,
+      date: date ?? this.date,
+      views: views ?? this.views,
       timestamp: timestamp ?? this.timestamp,
       isLocal: isLocal ?? this.isLocal,
       localFilePath: localFilePath ?? this.localFilePath,
@@ -204,6 +216,8 @@ class Songmodel extends Equatable {
         artist,
         thumbnail,
         duration,
+        date,
+        views,
         timestamp,
         isLocal,
         localFilePath,

@@ -787,6 +787,8 @@ class Repository {
           artist: song.artist,
           thumbnail: getThumbnail(song.thumbnails, quality.thumbnailQuality),
           duration: timeFormate(song.duration ?? 0),
+          date: song.date,
+          views: song.views,
         ),
       );
     }
@@ -806,6 +808,8 @@ class Repository {
           artist: song.artist,
           thumbnail: getThumbnail(song.thumbnails),
           duration: timeFormate(song.duration ?? 0),
+          date: song.date,
+          views: song.views,
         ),
       );
     }

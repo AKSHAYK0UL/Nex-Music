@@ -1,0 +1,571 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:nex_music/model/playlistmodel.dart';
+import 'package:nex_music/model/songmodel.dart';
+
+// Sort options supported by [ResultFilterWrapper].
+enum ResultSortOption {
+  relevance,
+  popular,
+  recent,
+  durationAsc,
+  durationDesc,
+  nameAsc,
+  nameDesc,
+}
+
+extension ResultSortOptionX on ResultSortOption {
+  String get label {
+    switch (this) {
+      case ResultSortOption.relevance:
+        return 'Default';
+      case ResultSortOption.popular:
+        return 'Popular';
+      case ResultSortOption.recent:
+        return 'Recent';
+      case ResultSortOption.durationAsc:
+        return 'Duration: Short to Long';
+      case ResultSortOption.durationDesc:
+        return 'Duration: Long to Short';
+      case ResultSortOption.nameAsc:
+        return 'Name: A to Z';
+      case ResultSortOption.nameDesc:
+        return 'Name: Z to A';
+    }
+  }
+
+  IconData get icon {
+    switch (this) {
+      case ResultSortOption.relevance:
+        return CupertinoIcons.sparkles;
+      case ResultSortOption.popular:
+        return CupertinoIcons.flame;
+      case ResultSortOption.recent:
+        return CupertinoIcons.clock;
+      case ResultSortOption.durationAsc:
+        return CupertinoIcons.arrow_up;
+      case ResultSortOption.durationDesc:
+        return CupertinoIcons.arrow_down;
+      case ResultSortOption.nameAsc:
+        return CupertinoIcons.textformat_abc;
+      case ResultSortOption.nameDesc:
+        return CupertinoIcons.textformat;
+    }
+  }
+}
+
+typedef ResultListBuilder<T> = Widget Function(
+  BuildContext context,
+  List<T> filteredItems,
+);
+
+class ResultFilterWrapper<T> extends StatefulWidget {
+  final List<T> items;
+  final ResultListBuilder<T> builder;
+
+  // Optional external sort option. When null, the wrapper manages its own state.
+  final ResultSortOption? sortOption;
+  final ResultSortOption initialSortOption;
+  final ValueChanged<ResultSortOption>? onSortChanged;
+
+  // Optional external text query filter.
+  final String? searchQuery;
+
+  // Standalone controls for future screens (e.g. Artist tabs).
+  final bool showFilterBar;
+  final bool showSearchBar;
+  final String searchPlaceholder;
+  final Widget? emptyState;
+
+  // Field extractors so sorting works uniformly for any model type [T].
+  final String Function(T item)? nameOf;
+  final int? Function(T item)? viewsOf;
+  final String? Function(T item)? dateOf;
+  final int? Function(T item)? durationSecondsOf;
+
+  const ResultFilterWrapper({
+    super.key,
+    required this.items,
+    required this.builder,
+    this.sortOption,
+    this.initialSortOption = ResultSortOption.relevance,
+    this.onSortChanged,
+    this.searchQuery,
+    this.showFilterBar = false,
+    this.showSearchBar = false,
+    this.searchPlaceholder = 'Filter results',
+    this.emptyState,
+    this.nameOf,
+    this.viewsOf,
+    this.dateOf,
+    this.durationSecondsOf,
+  });
+
+  // Convenience factory for wrapping a list of [Songmodel] (songs / videos).
+  static ResultFilterWrapper<Songmodel> songs({
+    Key? key,
+    required List<Songmodel> items,
+    required ResultListBuilder<Songmodel> builder,
+    ResultSortOption? sortOption,
+    ResultSortOption initialSortOption = ResultSortOption.relevance,
+    ValueChanged<ResultSortOption>? onSortChanged,
+    String? searchQuery,
+    bool showFilterBar = false,
+    bool showSearchBar = false,
+    String searchPlaceholder = 'Filter songs',
+    Widget? emptyState,
+  }) {
+    return ResultFilterWrapper<Songmodel>(
+      key: key,
+      items: items,
+      builder: builder,
+      sortOption: sortOption,
+      initialSortOption: initialSortOption,
+      onSortChanged: onSortChanged,
+      searchQuery: searchQuery,
+      showFilterBar: showFilterBar,
+      showSearchBar: showSearchBar,
+      searchPlaceholder: searchPlaceholder,
+      emptyState: emptyState,
+      nameOf: (s) => s.songName,
+      viewsOf: (s) => s.views,
+      dateOf: (s) => s.date,
+      durationSecondsOf: (s) => parseDurationSeconds(s.duration),
+    );
+  }
+
+  // Convenience factory for wrapping a list of [PlayListmodel] (playlists / albums).
+  static ResultFilterWrapper<PlayListmodel> playlists({
+    Key? key,
+    required List<PlayListmodel> items,
+    required ResultListBuilder<PlayListmodel> builder,
+    ResultSortOption? sortOption,
+    ResultSortOption initialSortOption = ResultSortOption.relevance,
+    ValueChanged<ResultSortOption>? onSortChanged,
+    String? searchQuery,
+    bool showFilterBar = false,
+    bool showSearchBar = false,
+    String searchPlaceholder = 'Filter playlists',
+    Widget? emptyState,
+  }) {
+    return ResultFilterWrapper<PlayListmodel>(
+      key: key,
+      items: items,
+      builder: builder,
+      sortOption: sortOption,
+      initialSortOption: initialSortOption,
+      onSortChanged: onSortChanged,
+      searchQuery: searchQuery,
+      showFilterBar: showFilterBar,
+      showSearchBar: showSearchBar,
+      searchPlaceholder: searchPlaceholder,
+      emptyState: emptyState,
+      nameOf: (p) => p.playlistName,
+      viewsOf: (p) => p.views,
+      dateOf: (p) => p.date,
+    );
+  }
+
+  @override
+  State<ResultFilterWrapper<T>> createState() => _ResultFilterWrapperState<T>();
+
+  // Parses `"MM:SS"` or `"HH:MM:SS"` into total seconds, or null if empty/invalid.
+  static int? parseDurationSeconds(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final parts = trimmed.split(':').map(int.tryParse).toList();
+    if (parts.any((p) => p == null)) return null;
+    if (parts.length == 2) return parts[0]! * 60 + parts[1]!;
+    if (parts.length == 3) {
+      return parts[0]! * 3600 + parts[1]! * 60 + parts[2]!;
+    }
+    return null;
+  }
+
+  // Parses YouTube / YouTube Music metadata dates such as `"2024"`,
+  // `"2 weeks ago"`, `"Jan 15, 2024"`, `"15 Jan 2024"`, or ISO-8601 strings.
+  static DateTime? parseMetadataDate(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+
+    final iso = DateTime.tryParse(trimmed);
+    if (iso != null) return iso;
+
+    final yearOnly = RegExp(r'^(\d{4})$').firstMatch(trimmed);
+    if (yearOnly != null) {
+      return DateTime(int.parse(yearOnly.group(1)!), 1, 1);
+    }
+
+    final lower = trimmed.toLowerCase();
+    if (lower.contains('just now') || lower.contains('today')) {
+      return DateTime.now();
+    }
+    if (lower.contains('yesterday')) {
+      return DateTime.now().subtract(const Duration(days: 1));
+    }
+
+    final relMatch = RegExp(
+      r'(\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago',
+      caseSensitive: false,
+    ).firstMatch(lower);
+    if (relMatch != null) {
+      final count = int.parse(relMatch.group(1)!);
+      final unit = relMatch.group(2)!.toLowerCase();
+      final now = DateTime.now();
+      return switch (unit) {
+        'second' => now.subtract(Duration(seconds: count)),
+        'minute' => now.subtract(Duration(minutes: count)),
+        'hour' => now.subtract(Duration(hours: count)),
+        'day' => now.subtract(Duration(days: count)),
+        'week' => now.subtract(Duration(days: count * 7)),
+        'month' => now.subtract(Duration(days: count * 30)),
+        'year' => now.subtract(Duration(days: count * 365)),
+        _ => null,
+      };
+    }
+
+    const months = {
+      'jan': 1,
+      'january': 1,
+      'feb': 2,
+      'february': 2,
+      'mar': 3,
+      'march': 3,
+      'apr': 4,
+      'april': 4,
+      'may': 5,
+      'jun': 6,
+      'june': 6,
+      'jul': 7,
+      'july': 7,
+      'aug': 8,
+      'august': 8,
+      'sep': 9,
+      'sept': 9,
+      'september': 9,
+      'oct': 10,
+      'october': 10,
+      'nov': 11,
+      'november': 11,
+      'dec': 12,
+      'december': 12,
+    };
+
+    final mdy = RegExp(
+      r'\b([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})\b',
+    ).firstMatch(trimmed);
+    if (mdy != null) {
+      final m = months[mdy.group(1)!.toLowerCase()];
+      if (m != null) {
+        return DateTime(
+          int.parse(mdy.group(3)!),
+          m,
+          int.parse(mdy.group(2)!),
+        );
+      }
+    }
+
+    final dmy = RegExp(
+      r'\b(\d{1,2})\s+([A-Za-z]+),?\s+(\d{4})\b',
+    ).firstMatch(trimmed);
+    if (dmy != null) {
+      final m = months[dmy.group(2)!.toLowerCase()];
+      if (m != null) {
+        return DateTime(
+          int.parse(dmy.group(3)!),
+          m,
+          int.parse(dmy.group(1)!),
+        );
+      }
+    }
+
+    final my = RegExp(r'\b([A-Za-z]+)\s+(\d{4})\b').firstMatch(trimmed);
+    if (my != null) {
+      final m = months[my.group(1)!.toLowerCase()];
+      if (m != null) {
+        return DateTime(int.parse(my.group(2)!), m, 1);
+      }
+    }
+
+    return null;
+  }
+}
+
+class _ResultFilterWrapperState<T> extends State<ResultFilterWrapper<T>> {
+  late ResultSortOption _internalSort;
+  String _internalQuery = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _internalSort = widget.initialSortOption;
+  }
+
+  ResultSortOption get _activeSort => widget.sortOption ?? _internalSort;
+  String get _activeQuery => (widget.searchQuery ?? _internalQuery).trim();
+
+  bool get _supportsDuration => widget.durationSecondsOf != null;
+
+  void _updateSort(ResultSortOption option) {
+    if (widget.sortOption == null) {
+      setState(() => _internalSort = option);
+    }
+    widget.onSortChanged?.call(option);
+  }
+
+  List<T> get _processedItems {
+    var list = List<T>.of(widget.items);
+
+    if (_activeQuery.isNotEmpty && widget.nameOf != null) {
+      final q = _activeQuery.toLowerCase();
+      list = list
+          .where((item) => widget.nameOf!(item).toLowerCase().contains(q))
+          .toList();
+    }
+
+    final sort = _activeSort;
+    if (sort == ResultSortOption.relevance) return list;
+
+    // Pair with original index to guarantee stable tie-breaking.
+    final indexed =
+        List.generate(list.length, (i) => (index: i, item: list[i]));
+
+    int compareNullable<V>(
+      V? a,
+      V? b,
+      int Function(V x, V y) compare, {
+      required bool descending,
+    }) {
+      if (a == null && b == null) return 0;
+      if (a == null) return 1;
+      if (b == null) return -1;
+      return descending ? compare(b, a) : compare(a, b);
+    }
+
+    indexed.sort((a, b) {
+      int cmp = 0;
+      switch (sort) {
+        case ResultSortOption.relevance:
+          cmp = 0;
+        case ResultSortOption.popular:
+          if (widget.viewsOf != null) {
+            cmp = compareNullable<int>(
+              widget.viewsOf!(a.item),
+              widget.viewsOf!(b.item),
+              (x, y) => x.compareTo(y),
+              descending: true,
+            );
+          }
+        case ResultSortOption.recent:
+          if (widget.dateOf != null) {
+            final dtA =
+                ResultFilterWrapper.parseMetadataDate(widget.dateOf!(a.item));
+            final dtB =
+                ResultFilterWrapper.parseMetadataDate(widget.dateOf!(b.item));
+            cmp = compareNullable<DateTime>(
+              dtA,
+              dtB,
+              (x, y) => x.compareTo(y),
+              descending: true,
+            );
+          }
+        case ResultSortOption.durationAsc:
+          if (widget.durationSecondsOf != null) {
+            final dA = widget.durationSecondsOf!(a.item);
+            final dB = widget.durationSecondsOf!(b.item);
+            cmp = compareNullable<int>(
+              (dA != null && dA > 0) ? dA : null,
+              (dB != null && dB > 0) ? dB : null,
+              (x, y) => x.compareTo(y),
+              descending: false,
+            );
+          }
+        case ResultSortOption.durationDesc:
+          if (widget.durationSecondsOf != null) {
+            final dA = widget.durationSecondsOf!(a.item);
+            final dB = widget.durationSecondsOf!(b.item);
+            cmp = compareNullable<int>(
+              (dA != null && dA > 0) ? dA : null,
+              (dB != null && dB > 0) ? dB : null,
+              (x, y) => x.compareTo(y),
+              descending: true,
+            );
+          }
+        case ResultSortOption.nameAsc:
+          if (widget.nameOf != null) {
+            cmp = widget.nameOf!(a.item)
+                .toLowerCase()
+                .compareTo(widget.nameOf!(b.item).toLowerCase());
+          }
+        case ResultSortOption.nameDesc:
+          if (widget.nameOf != null) {
+            cmp = widget.nameOf!(b.item)
+                .toLowerCase()
+                .compareTo(widget.nameOf!(a.item).toLowerCase());
+          }
+      }
+      return cmp != 0 ? cmp : a.index.compareTo(b.index);
+    });
+
+    return indexed.map((e) => e.item).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _processedItems;
+    final content = (filtered.isEmpty && _activeQuery.isNotEmpty)
+        ? (widget.emptyState ??
+            const Center(
+              child: Text(
+                'No matching results',
+                style: TextStyle(color: Colors.grey),
+              ),
+            ))
+        : widget.builder(context, filtered);
+
+    if (!widget.showFilterBar && !widget.showSearchBar) {
+      return content;
+    }
+
+    return Column(
+      children: [
+        if (widget.showSearchBar || widget.showFilterBar)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            child: Row(
+              children: [
+                if (widget.showSearchBar)
+                  Expanded(
+                    child: CupertinoSearchTextField(
+                      placeholder: widget.searchPlaceholder,
+                      cursorColor: Theme.of(context).colorScheme.primary,
+                      onChanged: (value) =>
+                          setState(() => _internalQuery = value),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                if (widget.showFilterBar) ...[
+                  const SizedBox(width: 6),
+                  ResultFilterMenuButton(
+                    selectedOption: _activeSort,
+                    supportsDuration: _supportsDuration,
+                    onSelected: _updateSort,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        Expanded(child: content),
+      ],
+    );
+  }
+}
+
+//Filter icon button with a dropdown menu for [ResultSortOption].
+class ResultFilterMenuButton extends StatelessWidget {
+  final ResultSortOption selectedOption;
+  final ValueChanged<ResultSortOption> onSelected;
+  final bool supportsDuration;
+
+  const ResultFilterMenuButton({
+    super.key,
+    required this.selectedOption,
+    required this.onSelected,
+    this.supportsDuration = true,
+  });
+
+  List<ResultSortOption> get _availableOptions => [
+        ResultSortOption.relevance,
+        ResultSortOption.popular,
+        ResultSortOption.recent,
+        if (supportsDuration) ...[
+          ResultSortOption.durationAsc,
+          ResultSortOption.durationDesc,
+        ],
+        ResultSortOption.nameAsc,
+        ResultSortOption.nameDesc,
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isActive = selectedOption != ResultSortOption.relevance &&
+        (supportsDuration ||
+            (selectedOption != ResultSortOption.durationAsc &&
+                selectedOption != ResultSortOption.durationDesc));
+
+    return PopupMenuButton<ResultSortOption>(
+      tooltip: 'Filter results',
+      initialValue: selectedOption,
+      onSelected: onSelected,
+      color: theme.cardColor,
+      surfaceTintColor: Colors.transparent,
+      elevation: 6,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      itemBuilder: (context) => _availableOptions.map((option) {
+        final isSelected = option == selectedOption;
+        final itemColor = isSelected
+            ? theme.colorScheme.primary
+            : theme.colorScheme.onSurface;
+        return PopupMenuItem<ResultSortOption>(
+          value: option,
+          child: Row(
+            children: [
+              Icon(option.icon, size: 18, color: itemColor),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  option.label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                    color: itemColor,
+                  ),
+                ),
+              ),
+              if (isSelected) ...[
+                const SizedBox(width: 8),
+                Icon(
+                  CupertinoIcons.checkmark_alt,
+                  size: 16,
+                  color: theme.colorScheme.primary,
+                ),
+              ],
+            ],
+          ),
+        );
+      }).toList(),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Icon(
+              CupertinoIcons.slider_horizontal_3,
+              size: 22,
+              color: isActive
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.75),
+            ),
+            if (isActive)
+              Positioned(
+                right: -2,
+                top: -2,
+                child: Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
