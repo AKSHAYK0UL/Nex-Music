@@ -13,7 +13,15 @@ final class ErrorState extends VideoState {
 }
 
 final class VideosResultState extends VideoState {
+  final String query;
   final List<Songmodel> searchedVideo;
+  final String? continuationToken;
+  final bool isLoadingMore;
 
-  VideosResultState({required this.searchedVideo});
+  VideosResultState({
+    required this.searchedVideo,
+    this.query = '',
+    this.continuationToken,
+    this.isLoadingMore = false,
+  });
 }

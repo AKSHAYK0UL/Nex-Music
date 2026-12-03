@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:nex_music/bloc/song_bloc/bloc/song_bloc.dart' as songbloc;
@@ -56,18 +57,46 @@ class _SongsTabState extends State<SongsTab>
             items: state.searchedSongs,
             sortOption: widget.sortOption,
             builder: (context, filteredSongs) {
-              return ListView.builder(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                physics: const BouncingScrollPhysics(),
-                itemCount: filteredSongs.length,
-                itemBuilder: (context, index) {
-                  return RecentSongTile(
-                    songData: filteredSongs[index],
-                    songIndex: index,
-                    showDelete: false,
-                    tabRouteENUM: TabRouteENUM.other,
-                  );
+              final hasMore = state.continuationToken != null &&
+                  state.continuationToken!.isNotEmpty;
+              return NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  if (hasMore &&
+                      !state.isLoadingMore &&
+                      notification.metrics.axis == Axis.vertical &&
+                      notification.metrics.pixels >=
+                          notification.metrics.maxScrollExtent - 300) {
+                    context
+                        .read<songbloc.SongBloc>()
+                        .add(songbloc.LoadMoreSongsEvent());
+                  }
+                  return false;
                 },
+                child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  physics: const BouncingScrollPhysics(),
+                  itemCount:
+                      filteredSongs.length + (state.isLoadingMore ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (index >= filteredSongs.length) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: Center(
+                          child: CupertinoActivityIndicator(
+                            color: Colors.red,
+                            radius: 12,
+                          ),
+                        ),
+                      );
+                    }
+                    return RecentSongTile(
+                      songData: filteredSongs[index],
+                      songIndex: index,
+                      showDelete: false,
+                      tabRouteENUM: TabRouteENUM.other,
+                    );
+                  },
+                ),
               );
             },
           );

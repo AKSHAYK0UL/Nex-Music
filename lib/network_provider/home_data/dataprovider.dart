@@ -136,6 +136,7 @@ class DataProvider {
         ? const <yt.SongDetailed>[]
         : await _ytMusic.searchSongs(
             inputPromptLoader != null ? await inputPromptLoader() : inputPrompt,
+            minResults: 20,
           );
 
     debugPrint(
@@ -194,10 +195,36 @@ class DataProvider {
     return await _ytMusic.searchSongs(inputText);
   }
 
+  Future<yt.SearchPage<yt.SongDetailed>> searchSongPage(
+    String inputText, {
+    String? continuationToken,
+    int minResults = 50,
+  }) async {
+    await _ensureInitialized();
+    return await _ytMusic.searchSongsPaginated(
+      inputText,
+      continuationToken: continuationToken,
+      minResults: minResults,
+    );
+  }
+
   //search in videos
   Future<List<yt.VideoDetailed>> searchVideo(String inputText) async {
     await _ensureInitialized();
     return await _ytMusic.searchVideos(inputText);
+  }
+
+  Future<yt.SearchPage<yt.VideoDetailed>> searchVideoPage(
+    String inputText, {
+    String? continuationToken,
+    int minResults = 50,
+  }) async {
+    await _ensureInitialized();
+    return await _ytMusic.searchVideosPaginated(
+      inputText,
+      continuationToken: continuationToken,
+      minResults: minResults,
+    );
   }
 
   //search In playlist

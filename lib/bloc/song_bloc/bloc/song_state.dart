@@ -19,6 +19,13 @@ final class ErrorState extends SongState {
 final class SongsResultState extends SongState {
   final String query;
   final List<Songmodel> searchedSongs;
+  final String? continuationToken;
+  final bool isLoadingMore;
 
-  SongsResultState({required this.searchedSongs, required this.query});
+  SongsResultState({
+    required this.searchedSongs,
+    required this.query,
+    this.continuationToken,
+    this.isLoadingMore = false,
+  });
 }

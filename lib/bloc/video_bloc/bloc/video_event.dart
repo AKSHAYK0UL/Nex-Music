@@ -9,3 +9,5 @@ final class SearchInVideoEvent extends VideoEvent {
 
   SearchInVideoEvent({required this.inputText});
 }
+
+final class LoadMoreVideosEvent extends VideoEvent {}

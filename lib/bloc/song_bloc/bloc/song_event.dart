@@ -7,3 +7,5 @@ final class SeachInSongEvent extends SongEvent {
 
   SeachInSongEvent({required this.inputText});
 }
+
+final class LoadMoreSongsEvent extends SongEvent {}

@@ -774,46 +774,68 @@ class Repository {
 
 //seach in songs
   Future<List<Songmodel>> searchSong(String inputText) async {
+    final page = await searchSongPage(inputText);
+    return page.items;
+  }
+
+  Future<({List<Songmodel> items, String? continuationToken})> searchSongPage(
+    String inputText, {
+    String? continuationToken,
+    int minResults = 50,
+  }) async {
     final quality = _dbInstance.getData;
 
-    final searchResults = await _dataProvider.searchSong(inputText);
-    List<Songmodel> songs = [];
-    for (var i = 0; i < searchResults.length; i++) {
-      final song = searchResults[i];
-      songs.add(
-        Songmodel(
-          vId: song.videoId,
-          songName: song.name,
-          artist: song.artist,
-          thumbnail: getThumbnail(song.thumbnails, quality.thumbnailQuality),
-          duration: timeFormate(song.duration ?? 0),
-          date: song.date,
-          views: song.views,
-        ),
-      );
-    }
-    return songs;
+    final page = await _dataProvider.searchSongPage(
+      inputText,
+      continuationToken: continuationToken,
+      minResults: minResults,
+    );
+    final songs = page.items
+        .map(
+          (song) => Songmodel(
+            vId: song.videoId,
+            songName: song.name,
+            artist: song.artist,
+            thumbnail: getThumbnail(song.thumbnails, quality.thumbnailQuality),
+            duration: timeFormate(song.duration ?? 0),
+            date: song.date,
+            views: song.views,
+          ),
+        )
+        .toList();
+    return (items: songs, continuationToken: page.continuationToken);
   }
 
   //search in videos
   Future<List<Songmodel>> searchVideo(String inputText) async {
-    final searchResults = await _dataProvider.searchVideo(inputText);
-    List<Songmodel> songs = [];
-    for (var i = 0; i < searchResults.length; i++) {
-      final song = searchResults[i];
-      songs.add(
-        Songmodel(
-          vId: song.videoId,
-          songName: song.name,
-          artist: song.artist,
-          thumbnail: getThumbnail(song.thumbnails),
-          duration: timeFormate(song.duration ?? 0),
-          date: song.date,
-          views: song.views,
-        ),
-      );
-    }
-    return songs;
+    final page = await searchVideoPage(inputText);
+    return page.items;
+  }
+
+  Future<({List<Songmodel> items, String? continuationToken})> searchVideoPage(
+    String inputText, {
+    String? continuationToken,
+    int minResults = 50,
+  }) async {
+    final page = await _dataProvider.searchVideoPage(
+      inputText,
+      continuationToken: continuationToken,
+      minResults: minResults,
+    );
+    final videos = page.items
+        .map(
+          (song) => Songmodel(
+            vId: song.videoId,
+            songName: song.name,
+            artist: song.artist,
+            thumbnail: getThumbnail(song.thumbnails),
+            duration: timeFormate(song.duration ?? 0),
+            date: song.date,
+            views: song.views,
+          ),
+        )
+        .toList();
+    return (items: videos, continuationToken: page.continuationToken);
   }
 
   //search In playlists
