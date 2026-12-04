@@ -1,5 +1,7 @@
+import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:nex_music/model/playlistmodel.dart';
 import 'package:nex_music/model/songmodel.dart';
 
@@ -18,7 +20,7 @@ extension ResultSortOptionX on ResultSortOption {
   String get label {
     switch (this) {
       case ResultSortOption.relevance:
-        return 'Default';
+        return 'Relevance';
       case ResultSortOption.popular:
         return 'Popular';
       case ResultSortOption.recent:
@@ -37,19 +39,19 @@ extension ResultSortOptionX on ResultSortOption {
   IconData get icon {
     switch (this) {
       case ResultSortOption.relevance:
-        return CupertinoIcons.sparkles;
+        return CupertinoIcons.chart_bar_alt_fill;
       case ResultSortOption.popular:
         return CupertinoIcons.flame;
       case ResultSortOption.recent:
         return CupertinoIcons.clock;
       case ResultSortOption.durationAsc:
-        return CupertinoIcons.arrow_up;
+        return CupertinoIcons.sort_up;
       case ResultSortOption.durationDesc:
-        return CupertinoIcons.arrow_down;
+        return CupertinoIcons.sort_down;
       case ResultSortOption.nameAsc:
-        return CupertinoIcons.textformat_abc;
+        return LucideIcons300.aArrowDown;
       case ResultSortOption.nameDesc:
-        return CupertinoIcons.textformat;
+        return LucideIcons300.aArrowUp;
     }
   }
 }
@@ -464,8 +466,8 @@ class _ResultFilterWrapperState<T> extends State<ResultFilterWrapper<T>> {
   }
 }
 
-//Filter icon button with a dropdown menu for [ResultSortOption].
-class ResultFilterMenuButton extends StatelessWidget {
+// Filter icon button with an iOS-style frosted menu matching [SongOptionsMenu].
+class ResultFilterMenuButton extends StatefulWidget {
   final ResultSortOption selectedOption;
   final ValueChanged<ResultSortOption> onSelected;
   final bool supportsDuration;
@@ -477,11 +479,18 @@ class ResultFilterMenuButton extends StatelessWidget {
     this.supportsDuration = true,
   });
 
+  @override
+  State<ResultFilterMenuButton> createState() => _ResultFilterMenuButtonState();
+}
+
+class _ResultFilterMenuButtonState extends State<ResultFilterMenuButton> {
+  final GlobalKey _buttonKey = GlobalKey();
+
   List<ResultSortOption> get _availableOptions => [
         ResultSortOption.relevance,
         ResultSortOption.popular,
         ResultSortOption.recent,
-        if (supportsDuration) ...[
+        if (widget.supportsDuration) ...[
           ResultSortOption.durationAsc,
           ResultSortOption.durationDesc,
         ],
@@ -489,55 +498,190 @@ class ResultFilterMenuButton extends StatelessWidget {
         ResultSortOption.nameDesc,
       ];
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isActive = selectedOption != ResultSortOption.relevance &&
-        (supportsDuration ||
-            (selectedOption != ResultSortOption.durationAsc &&
-                selectedOption != ResultSortOption.durationDesc));
+  void _showFilterMenu(BuildContext context) {
+    final RenderBox? renderBox =
+        _buttonKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null) return;
 
-    return PopupMenuButton<ResultSortOption>(
-      tooltip: 'Filter results',
-      initialValue: selectedOption,
-      onSelected: onSelected,
-      color: theme.cardColor,
-      surfaceTintColor: Colors.transparent,
-      elevation: 6,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      itemBuilder: (context) => _availableOptions.map((option) {
-        final isSelected = option == selectedOption;
-        final itemColor = isSelected
-            ? theme.colorScheme.primary
-            : theme.colorScheme.onSurface;
-        return PopupMenuItem<ResultSortOption>(
-          value: option,
-          child: Row(
-            children: [
-              Icon(option.icon, size: 18, color: itemColor),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  option.label,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                    color: itemColor,
+    final Offset offset = renderBox.localToGlobal(Offset.zero);
+    final Size buttonSize = renderBox.size;
+    final double screenHeight = MediaQuery.of(context).size.height;
+    final double screenWidth = MediaQuery.of(context).size.width;
+
+    final bool showAbove = offset.dy > screenHeight / 2;
+
+    const double menuWidth = 250.0;
+    const double padding = 16.0;
+    const double gap = 4.0;
+
+    double leftPosition = offset.dx + buttonSize.width - menuWidth;
+    if (leftPosition + menuWidth > screenWidth - padding) {
+      leftPosition = screenWidth - menuWidth - padding;
+    } else if (leftPosition < padding) {
+      leftPosition = padding;
+    }
+
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.transparent,
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                onTap: () => Navigator.pop(dialogContext),
+                child: Container(color: Colors.transparent),
+              ),
+            ),
+            Positioned(
+              left: leftPosition,
+              width: menuWidth,
+              top: showAbove ? null : offset.dy + buttonSize.height + gap,
+              bottom: showAbove ? screenHeight - offset.dy + gap : null,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: showAbove
+                      ? offset.dy - padding - gap
+                      : screenHeight -
+                          (offset.dy + buttonSize.height) -
+                          padding -
+                          gap,
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: SingleChildScrollView(
+                    child: _buildMenuCard(dialogContext),
                   ),
                 ),
               ),
-              if (isSelected) ...[
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildMenuCard(BuildContext dialogContext) {
+    final theme = Theme.of(dialogContext);
+    final isDark = theme.brightness == Brightness.dark;
+    final options = _availableOptions;
+
+    final items = <Widget>[];
+    for (var i = 0; i < options.length; i++) {
+      final option = options[i];
+      final isSelected = option == widget.selectedOption;
+      final defaultTextColor =
+          theme.textTheme.bodyMedium?.color ?? theme.colorScheme.onSurface;
+      final itemColor =
+          isSelected ? theme.colorScheme.primary : defaultTextColor;
+
+      items.add(
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            Navigator.pop(dialogContext);
+            widget.onSelected(option);
+          },
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            color: Colors.transparent,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    option.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: itemColor,
+                      letterSpacing: -0.3,
+                      fontWeight:
+                          isSelected ? FontWeight.w600 : FontWeight.w400,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ),
                 const SizedBox(width: 8),
-                Icon(
-                  CupertinoIcons.checkmark_alt,
-                  size: 16,
-                  color: theme.colorScheme.primary,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(option.icon, color: itemColor, size: 20),
+                  ],
                 ),
               ],
-            ],
+            ),
+          ),
+        ),
+      );
+
+      if (i != options.length - 1) {
+        items.add(
+          Container(
+            color: Colors.transparent,
+            child: Container(
+              height: 0.5,
+              margin: const EdgeInsets.only(left: 16),
+              color: theme.dividerColor,
+            ),
           ),
         );
-      }).toList(),
+      }
+    }
+
+    final content = Container(
+      width: 250,
+      decoration: BoxDecoration(
+        color: isDark ? theme.cardColor : Colors.white.withValues(alpha: 0.8),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(
+          color: theme.dividerColor.withValues(alpha: 0.2),
+          width: 0.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 50,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: items,
+      ),
+    );
+
+    if (!isDark) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(13),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: content,
+        ),
+      );
+    }
+
+    return content;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isActive = widget.selectedOption != ResultSortOption.relevance &&
+        (widget.supportsDuration ||
+            (widget.selectedOption != ResultSortOption.durationAsc &&
+                widget.selectedOption != ResultSortOption.durationDesc));
+
+    return GestureDetector(
+      key: _buttonKey,
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _showFilterMenu(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         child: Stack(
@@ -547,22 +691,9 @@ class ResultFilterMenuButton extends StatelessWidget {
               CupertinoIcons.slider_horizontal_3,
               size: 22,
               color: isActive
-                  ? theme.colorScheme.primary
+                  ? Colors.red
                   : theme.colorScheme.onSurface.withValues(alpha: 0.75),
             ),
-            if (isActive)
-              Positioned(
-                right: -2,
-                top: -2,
-                child: Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
           ],
         ),
       ),
