@@ -3,13 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nex_music/bloc/saved_playlists_bloc/bloc/saved_playlists_bloc.dart';
-import 'package:nex_music/constants/enums.dart';
 import 'package:nex_music/core/route/go_router/go_router.dart';
 import 'package:nex_music/core/ui_component/cacheimage.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/model/playlistmodel.dart';
 import 'package:nex_music/model/saved_playlist_model.dart';
-import 'package:nex_music/presentation/library/widgets/no_results_view.dart';
-import 'package:nex_music/presentation/library/widgets/sort_button.dart';
 
 class SavedAlbumsScreen extends StatefulWidget {
   const SavedAlbumsScreen({super.key});
@@ -19,9 +17,13 @@ class SavedAlbumsScreen extends StatefulWidget {
 }
 
 class _SavedAlbumsScreenState extends State<SavedAlbumsScreen> {
+  static const _albumSortOptions = [
+    ResultSortOption.recent,
+    ResultSortOption.nameAsc,
+    ResultSortOption.nameDesc,
+  ];
+
   Stream<List<SavedPlaylistModel>>? _albumsStream;
-  String _searchQuery = '';
-  PlaylistSortType _sortType = PlaylistSortType.timeDesc;
 
   @override
   void initState() {
@@ -29,48 +31,8 @@ class _SavedAlbumsScreenState extends State<SavedAlbumsScreen> {
     context.read<SavedPlaylistsBloc>().add(GetSavedPlaylistsEvent());
   }
 
-  List<SavedPlaylistModel> _filterAlbums(List<SavedPlaylistModel> albums) {
-    final filtered = albums
-        .where((a) =>
-            a.isAlbum &&
-            a.playlistName.toLowerCase().contains(_searchQuery.toLowerCase()))
-        .toList();
-
-    if (_sortType == PlaylistSortType.nameAsc ||
-        _sortType == PlaylistSortType.nameDesc) {
-      filtered.sort((a, b) => _sortType == PlaylistSortType.nameAsc
-          ? a.playlistName.compareTo(b.playlistName)
-          : b.playlistName.compareTo(a.playlistName));
-    } else {
-      filtered.sort((a, b) {
-        final aTimestamp = a.timestamp;
-        final bTimestamp = b.timestamp;
-
-        if (aTimestamp == null || bTimestamp == null) return 0;
-
-        DateTime aTime = aTimestamp is DateTime
-            ? aTimestamp
-            : (aTimestamp as dynamic).toDate();
-        DateTime bTime = bTimestamp is DateTime
-            ? bTimestamp
-            : (bTimestamp as dynamic).toDate();
-
-        return _sortType == PlaylistSortType.timeAsc
-            ? aTime.compareTo(bTime)
-            : bTime.compareTo(aTime);
-      });
-    }
-
-    return filtered;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final bool isNameActive = _sortType == PlaylistSortType.nameAsc ||
-        _sortType == PlaylistSortType.nameDesc;
-    final bool isTimeActive = _sortType == PlaylistSortType.timeAsc ||
-        _sortType == PlaylistSortType.timeDesc;
-
     return Scaffold(
       appBar: AppBar(
         elevation: 0,
@@ -120,82 +82,52 @@ class _SavedAlbumsScreenState extends State<SavedAlbumsScreen> {
                   ));
                 }
 
-                final allSavedItems = snapshot.data ?? [];
-                final allAlbums =
-                    allSavedItems.where((item) => item.isAlbum).toList();
-                final filteredAlbums = _filterAlbums(allSavedItems);
+                final allAlbums = (snapshot.data ?? [])
+                    .where((item) => item.isAlbum)
+                    .toList();
 
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header with Sort Buttons
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 16, 10),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            "Albums",
-                            style: TextStyle(
-                              fontFamily: 'serif',
-                              fontSize: 30,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: -0.5,
-                            ),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          "Albums",
+                          style: TextStyle(
+                            fontFamily: 'serif',
+                            fontSize: 30,
+                            fontWeight: FontWeight.bold,
+                            color: Theme.of(context).colorScheme.onSurface,
+                            letterSpacing: -0.5,
                           ),
-                          Row(
-                            children: [
-                              SortButton(
-                                label: 'Name',
-                                isActive: isNameActive,
-                                isDesc: _sortType == PlaylistSortType.nameDesc,
-                                onTap: () {
-                                  setState(() {
-                                    _sortType =
-                                        _sortType == PlaylistSortType.nameAsc
-                                            ? PlaylistSortType.nameDesc
-                                            : PlaylistSortType.nameAsc;
-                                  });
-                                },
-                              ),
-                              const SizedBox(width: 15),
-                              SortButton(
-                                label: 'Time',
-                                isActive: isTimeActive,
-                                isDesc: _sortType == PlaylistSortType.timeDesc,
-                                onTap: () {
-                                  setState(() {
-                                    _sortType =
-                                        _sortType == PlaylistSortType.timeDesc
-                                            ? PlaylistSortType.timeAsc
-                                            : PlaylistSortType.timeDesc;
-                                  });
-                                },
-                              ),
-                            ],
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-
-                    // Persistent Search Bar
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 15),
-                      child: CupertinoSearchTextField(
-                        placeholder: 'Find in Albums',
-                        onChanged: (value) =>
-                            setState(() => _searchQuery = value),
-                        cursorColor: Colors.red,
-                      ),
-                    ),
-
                     Expanded(
-                      child: allAlbums.isEmpty
-                          ? const _EmptyAlbumsView()
-                          : filteredAlbums.isEmpty
-                              ? NoResultsView(
-                                  message: "No albums match your search")
-                              : _AlbumsGridView(albums: filteredAlbums),
+                      child: ResultFilterWrapper<SavedPlaylistModel>(
+                        items: allAlbums,
+                        nameOf: (album) => album.playlistName,
+                        dateOf: (album) =>
+                            ResultFilterWrapper.metadataDateValue(
+                                album.timestamp),
+                        initialSortOption: ResultSortOption.recent,
+                        neutralSortOption: ResultSortOption.recent,
+                        availableSortOptions: _albumSortOptions,
+                        showSearchBar: true,
+                        showFilterBar: true,
+                        searchPlaceholder: 'Find in Albums',
+                        emptyState: allAlbums.isEmpty
+                            ? const _EmptyAlbumsView()
+                            : null,
+                        builder: (context, filteredAlbums) {
+                          if (allAlbums.isEmpty) {
+                            return const _EmptyAlbumsView();
+                          }
+                          return _AlbumsGridView(albums: filteredAlbums);
+                        },
+                      ),
                     ),
                   ],
                 );

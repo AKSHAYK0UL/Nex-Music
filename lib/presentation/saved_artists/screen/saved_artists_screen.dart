@@ -3,10 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nex_music/bloc/saved_artists_bloc/bloc/saved_artists_bloc.dart';
-import 'package:nex_music/constants/enums.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/model/artistmodel.dart';
-import 'package:nex_music/presentation/library/widgets/no_results_view.dart';
-import 'package:nex_music/presentation/library/widgets/sort_button.dart';
 import 'package:nex_music/presentation/search/widgets/artistgridview.dart';
 
 class SavedArtistsScreen extends StatefulWidget {
@@ -17,9 +15,13 @@ class SavedArtistsScreen extends StatefulWidget {
 }
 
 class _SavedArtistsScreenState extends State<SavedArtistsScreen> {
+  static const _artistSortOptions = [
+    ResultSortOption.recent,
+    ResultSortOption.nameAsc,
+    ResultSortOption.nameDesc,
+  ];
+
   Stream<List<ArtistModel>>? _artistsStream;
-  String _searchQuery = '';
-  PlaylistSortType _sortType = PlaylistSortType.nameAsc;
 
   @override
   void initState() {
@@ -27,48 +29,8 @@ class _SavedArtistsScreenState extends State<SavedArtistsScreen> {
     context.read<SavedArtistsBloc>().add(GetSavedArtistsEvent());
   }
 
-  List<ArtistModel> _filterArtists(List<ArtistModel> artists) {
-    final filtered = artists
-        .where((a) => (a.artist.name)
-            .toLowerCase()
-            .contains(_searchQuery.toLowerCase()))
-        .toList();
-
-    if (_sortType == PlaylistSortType.nameAsc ||
-        _sortType == PlaylistSortType.nameDesc) {
-      filtered.sort((a, b) => _sortType == PlaylistSortType.nameAsc
-          ? (a.artist.name ).compareTo(b.artist.name )
-          : (b.artist.name ).compareTo(a.artist.name ));
-    } else {
-      filtered.sort((a, b) {
-        final aTimestamp = a.timestamp;
-        final bTimestamp = b.timestamp;
-
-        if (aTimestamp == null || bTimestamp == null) return 0;
-
-        DateTime aTime = aTimestamp is DateTime
-            ? aTimestamp
-            : (aTimestamp as dynamic).toDate();
-        DateTime bTime = bTimestamp is DateTime
-            ? bTimestamp
-            : (bTimestamp as dynamic).toDate();
-
-        return _sortType == PlaylistSortType.timeAsc
-            ? aTime.compareTo(bTime)
-            : bTime.compareTo(aTime);
-      });
-    }
-
-    return filtered;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final bool isNameActive = _sortType == PlaylistSortType.nameAsc ||
-        _sortType == PlaylistSortType.nameDesc;
-    final bool isTimeActive = _sortType == PlaylistSortType.timeAsc ||
-        _sortType == PlaylistSortType.timeDesc;
-
     return Scaffold(
       appBar: AppBar(
         elevation: 0,
@@ -110,79 +72,49 @@ class _SavedArtistsScreenState extends State<SavedArtistsScreen> {
                 }
 
                 final allArtists = snapshot.data ?? [];
-                final filteredArtists = _filterArtists(allArtists);
 
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header with Sort Buttons
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 16, 10),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            "Artists",
-                            style: TextStyle(
-                              fontFamily: 'serif',
-                              fontSize: 30,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: -0.5,
-                            ),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          "Artists",
+                          style: TextStyle(
+                            fontFamily: 'serif',
+                            fontSize: 30,
+                            fontWeight: FontWeight.bold,
+                            color: Theme.of(context).colorScheme.onSurface,
+                            letterSpacing: -0.5,
                           ),
-                          Row(
-                            children: [
-                              SortButton(
-                                label: 'Name',
-                                isActive: isNameActive,
-                                isDesc: _sortType == PlaylistSortType.nameDesc,
-                                onTap: () {
-                                  setState(() {
-                                    _sortType =
-                                        _sortType == PlaylistSortType.nameAsc
-                                            ? PlaylistSortType.nameDesc
-                                            : PlaylistSortType.nameAsc;
-                                  });
-                                },
-                              ),
-                              const SizedBox(width: 15),
-                              SortButton(
-                                label: 'Time',
-                                isActive: isTimeActive,
-                                isDesc: _sortType == PlaylistSortType.timeDesc,
-                                onTap: () {
-                                  setState(() {
-                                    _sortType =
-                                        _sortType == PlaylistSortType.timeDesc
-                                            ? PlaylistSortType.timeAsc
-                                            : PlaylistSortType.timeDesc;
-                                  });
-                                },
-                              ),
-                            ],
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-
-                    // Search Bar
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 15),
-                      child: CupertinoSearchTextField(
-                        placeholder: 'Find in Artists',
-                        onChanged: (value) =>
-                            setState(() => _searchQuery = value),
-                        cursorColor: Colors.red,
-                      ),
-                    ),
-
                     Expanded(
-                      child: allArtists.isEmpty
-                          ? const _EmptyArtistsView()
-                          : filteredArtists.isEmpty
-                              ? NoResultsView(
-                                  message: "No artists match your search")
-                              : _ArtistsGridView(artists: filteredArtists),
+                      child: ResultFilterWrapper<ArtistModel>(
+                        items: allArtists,
+                        nameOf: (artist) => artist.artist.name,
+                        dateOf: (artist) =>
+                            ResultFilterWrapper.metadataDateValue(
+                                artist.timestamp),
+                        initialSortOption: ResultSortOption.recent,
+                        neutralSortOption: ResultSortOption.recent,
+                        availableSortOptions: _artistSortOptions,
+                        showSearchBar: true,
+                        showFilterBar: true,
+                        searchPlaceholder: 'Find in Artists',
+                        emptyState: allArtists.isEmpty
+                            ? const _EmptyArtistsView()
+                            : null,
+                        builder: (context, filteredArtists) {
+                          if (allArtists.isEmpty) {
+                            return const _EmptyArtistsView();
+                          }
+                          return _ArtistsGridView(artists: filteredArtists);
+                        },
+                      ),
                     ),
                   ],
                 );

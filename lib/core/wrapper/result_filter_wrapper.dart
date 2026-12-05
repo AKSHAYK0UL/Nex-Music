@@ -198,6 +198,18 @@ class ResultFilterWrapper<T> extends StatefulWidget {
     return null;
   }
 
+  static String? metadataDateValue(dynamic value) {
+    if (value == null) return null;
+    if (value is DateTime) return value.toIso8601String();
+
+    try {
+      final date = (value as dynamic).toDate();
+      if (date is DateTime) return date.toIso8601String();
+    } catch (_) {}
+
+    return DateTime.tryParse(value.toString())?.toIso8601String();
+  }
+
   // Parses YouTube / YouTube Music metadata dates such as `"2024"`,
   // `"2 weeks ago"`, `"Jan 15, 2024"`, `"15 Jan 2024"`, or ISO-8601 strings.
   static DateTime? parseMetadataDate(String? raw) {

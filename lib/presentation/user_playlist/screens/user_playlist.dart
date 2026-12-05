@@ -6,15 +6,12 @@ import 'package:nex_music/bloc/saved_playlists_bloc/bloc/saved_playlists_bloc.da
 import 'package:nex_music/core/route/go_router/go_router.dart';
 import 'package:nex_music/bloc/user_playlist_bloc/bloc/user_playlist_bloc.dart';
 import 'package:nex_music/core/ui_component/cacheimage.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/model/playlistmodel.dart';
 import 'package:nex_music/model/saved_playlist_model.dart';
 import 'package:nex_music/model/user_playlist_model.dart';
 import '../widgets/user_playlist_tiles.dart';
 import 'create_playlist_screen.dart';
-import 'package:nex_music/presentation/library/widgets/sort_button.dart';
-import 'package:nex_music/presentation/library/widgets/no_results_view.dart';
-
-import 'package:nex_music/constants/enums.dart';
 
 class UserPlaylist extends StatefulWidget {
   final bool pickMode;
@@ -31,8 +28,11 @@ class UserPlaylist extends StatefulWidget {
 }
 
 class _UserPlaylistState extends State<UserPlaylist> {
-  String _searchQuery = '';
-  PlaylistSortType _sortType = PlaylistSortType.timeDesc;
+  static const _playlistSortOptions = [
+    ResultSortOption.recent,
+    ResultSortOption.nameAsc,
+    ResultSortOption.nameDesc,
+  ];
 
   @override
   void initState() {
@@ -127,83 +127,8 @@ class _UserPlaylistState extends State<UserPlaylist> {
     );
   }
 
-  DateTime _parseTimestamp(dynamic timestamp) {
-    if (timestamp == null) return DateTime.now();
-    if (timestamp is DateTime) return timestamp;
-    try {
-      return (timestamp as dynamic).toDate() as DateTime? ?? DateTime.now();
-    } catch (_) {
-      return DateTime.fromMillisecondsSinceEpoch(0);
-    }
-  }
-
-  List<UserPlaylistModel> _filterCreatedPlaylists(
-      List<UserPlaylistModel> playlists) {
-    List<UserPlaylistModel> result = playlists
-        .where((p) => p.name.toLowerCase().contains(_searchQuery.toLowerCase()))
-        .toList();
-
-    switch (_sortType) {
-      case PlaylistSortType.nameAsc:
-        result.sort(
-            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-        break;
-      case PlaylistSortType.nameDesc:
-        result.sort(
-            (a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()));
-        break;
-      case PlaylistSortType.timeAsc:
-        result.sort((a, b) {
-          final timeA = _parseTimestamp(a.timestamp);
-          final timeB = _parseTimestamp(b.timestamp);
-          return timeA.compareTo(timeB);
-        });
-        break;
-      case PlaylistSortType.timeDesc:
-        result.sort((a, b) {
-          final timeA = _parseTimestamp(a.timestamp);
-          final timeB = _parseTimestamp(b.timestamp);
-          return timeB.compareTo(timeA);
-        });
-        break;
-    }
-    return result;
-  }
-
-  List<SavedPlaylistModel> _filterSavedPlaylists(
-      List<SavedPlaylistModel> playlists) {
-    final filtered = playlists
-        .where((p) =>
-            !p.isAlbum &&
-            p.playlistName.toLowerCase().contains(_searchQuery.toLowerCase()))
-        .toList();
-
-    if (_sortType == PlaylistSortType.nameAsc ||
-        _sortType == PlaylistSortType.nameDesc) {
-      filtered.sort((a, b) => _sortType == PlaylistSortType.nameAsc
-          ? a.playlistName.compareTo(b.playlistName)
-          : b.playlistName.compareTo(a.playlistName));
-    } else {
-      filtered.sort((a, b) {
-        final aTime = _parseTimestamp(a.timestamp);
-        final bTime = _parseTimestamp(b.timestamp);
-
-        return _sortType == PlaylistSortType.timeAsc
-            ? aTime.compareTo(bTime)
-            : bTime.compareTo(aTime);
-      });
-    }
-
-    return filtered;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final bool isNameActive = _sortType == PlaylistSortType.nameAsc ||
-        _sortType == PlaylistSortType.nameDesc;
-    final bool isTimeActive = _sortType == PlaylistSortType.timeAsc ||
-        _sortType == PlaylistSortType.timeDesc;
-
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -234,58 +159,18 @@ class _UserPlaylistState extends State<UserPlaylist> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    "Playlists",
-                    style: TextStyle(
-                      fontFamily: 'serif',
-                      fontSize: 30,
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurface,
-                      letterSpacing: -0.5,
-                    ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  "Playlists",
+                  style: TextStyle(
+                    fontFamily: 'serif',
+                    fontSize: 30,
+                    fontWeight: FontWeight.bold,
+                    color: Theme.of(context).colorScheme.onSurface,
+                    letterSpacing: -0.5,
                   ),
-                  Row(
-                    children: [
-                      SortButton(
-                        label: "Name",
-                        isActive: isNameActive,
-                        isDesc: _sortType == PlaylistSortType.nameDesc,
-                        onTap: () {
-                          setState(() {
-                            _sortType = _sortType == PlaylistSortType.nameAsc
-                                ? PlaylistSortType.nameDesc
-                                : PlaylistSortType.nameAsc;
-                          });
-                        },
-                      ),
-                      const SizedBox(width: 15),
-                      SortButton(
-                        label: "Time",
-                        isActive: isTimeActive,
-                        isDesc: _sortType == PlaylistSortType.timeDesc,
-                        onTap: () {
-                          setState(() {
-                            _sortType = _sortType == PlaylistSortType.timeDesc
-                                ? PlaylistSortType.timeAsc
-                                : PlaylistSortType.timeDesc;
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            // Search Field
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: CupertinoSearchTextField(
-                placeholder: 'Find in Playlists',
-                cursorColor: Colors.red,
-                onChanged: (value) => setState(() => _searchQuery = value),
+                ),
               ),
             ),
             // Tab Bar
@@ -332,53 +217,87 @@ class _UserPlaylistState extends State<UserPlaylist> {
                     child: CupertinoActivityIndicator(
                         color: Colors.red, radius: 15));
               }
-              final playlists = _filterCreatedPlaylists(snapshot.data ?? []);
-              final gridItemCount = 1 + playlists.length;
+              final playlists = snapshot.data ?? [];
 
-              return GridView.builder(
-                padding: const EdgeInsets.all(16),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 16,
-                  crossAxisSpacing: 16,
-                  childAspectRatio: 0.82,
+              return ResultFilterWrapper<UserPlaylistModel>(
+                items: playlists,
+                nameOf: (playlist) => playlist.name,
+                dateOf: (playlist) =>
+                    ResultFilterWrapper.metadataDateValue(playlist.timestamp),
+                initialSortOption: ResultSortOption.recent,
+                neutralSortOption: ResultSortOption.recent,
+                availableSortOptions: _playlistSortOptions,
+                showSearchBar: true,
+                showFilterBar: true,
+                searchPlaceholder: 'Find created playlists',
+                emptyState: GridView.builder(
+                  key: const PageStorageKey('created_playlists_no_match'),
+                  padding: const EdgeInsets.all(16),
+                  gridDelegate:
+                      const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 16,
+                    crossAxisSpacing: 16,
+                    childAspectRatio: 0.82,
+                  ),
+                  itemCount: 1,
+                  itemBuilder: (context, index) =>
+                      AddPlaylistTile(onTap: _showCreateDialog),
                 ),
-                itemCount: gridItemCount,
-                itemBuilder: (context, index) {
-                  if (index == 0) {
-                    return AddPlaylistTile(onTap: _showCreateDialog);
-                  }
-                  final playlist = playlists[index - 1];
-                  final playlistName = playlist.name;
-                  final colorValue = playlist.colorValue;
-                  final displayMode = playlist.displayMode;
-                  final thumbnails = playlist.thumbnails;
+                builder: (context, filteredPlaylists) {
+                  return GridView.builder(
+                    key: const PageStorageKey('created_playlists_grid'),
+                    padding: const EdgeInsets.all(16),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 16,
+                      crossAxisSpacing: 16,
+                      childAspectRatio: 0.82,
+                    ),
+                    itemCount: 1 + filteredPlaylists.length,
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return AddPlaylistTile(onTap: _showCreateDialog);
+                      }
+                      final playlist = filteredPlaylists[index - 1];
+                      final playlistName = playlist.name;
+                      final colorValue = playlist.colorValue;
+                      final displayMode = playlist.displayMode;
+                      final thumbnails = playlist.thumbnails;
 
-                  void onTap() {
-                    if (widget.pickMode && widget.onPlaylistPicked != null) {
-                      widget.onPlaylistPicked!(playlistName);
-                      return;
-                    }
-                    String? thumbnail;
-                    if (displayMode == 'dynamic' && thumbnails.isNotEmpty) {
-                      thumbnail = thumbnails.first;
-                    }
-                    context.pushNamed(RouterName.userPlaylistSongsName, extra: {
-                      'name': playlistName,
-                      'colorValue': colorValue,
-                      if (thumbnail != null) 'thumbnail': thumbnail,
-                    });
-                  }
+                      void onTap() {
+                        if (widget.pickMode &&
+                            widget.onPlaylistPicked != null) {
+                          widget.onPlaylistPicked!(playlistName);
+                          return;
+                        }
+                        String? thumbnail;
+                        if (displayMode == 'dynamic' &&
+                            thumbnails.isNotEmpty) {
+                          thumbnail = thumbnails.first;
+                        }
+                        context.pushNamed(
+                          RouterName.userPlaylistSongsName,
+                          extra: {
+                            'name': playlistName,
+                            'colorValue': colorValue,
+                            if (thumbnail != null) 'thumbnail': thumbnail,
+                          },
+                        );
+                      }
 
-                  return UserPlaylistTile(
-                    playlistName: playlistName,
-                    color: Color(colorValue),
-                    displayMode: displayMode,
-                    thumbnails: thumbnails,
-                    onTap: onTap,
-                    onDelete: widget.pickMode
-                        ? null
-                        : () => _confirmDelete(playlistName),
+                      return UserPlaylistTile(
+                        playlistName: playlistName,
+                        color: Color(colorValue),
+                        displayMode: displayMode,
+                        thumbnails: thumbnails,
+                        onTap: onTap,
+                        onDelete: widget.pickMode
+                            ? null
+                            : () => _confirmDelete(playlistName),
+                      );
+                    },
                   );
                 },
               );
@@ -410,43 +329,58 @@ class _UserPlaylistState extends State<UserPlaylist> {
                     child: CupertinoActivityIndicator(
                         color: Colors.red, radius: 15));
               }
-              final allSavedItems = snapshot.data ?? [];
-              final allSavedPlaylists =
-                  allSavedItems.where((item) => !item.isAlbum).toList();
-              final filteredPlaylists = _filterSavedPlaylists(allSavedItems);
+              final savedPlaylists = (snapshot.data ?? [])
+                  .where((item) => !item.isAlbum)
+                  .toList();
 
-              if (allSavedPlaylists.isEmpty) return const _EmptySavedView();
-              if (filteredPlaylists.isEmpty) {
-                return const NoResultsView(
-                    message: "No playlists match your search");
-              }
+              return ResultFilterWrapper<SavedPlaylistModel>(
+                items: savedPlaylists,
+                nameOf: (playlist) => playlist.playlistName,
+                dateOf: (playlist) =>
+                    ResultFilterWrapper.metadataDateValue(playlist.timestamp),
+                initialSortOption: ResultSortOption.recent,
+                neutralSortOption: ResultSortOption.recent,
+                availableSortOptions: _playlistSortOptions,
+                showSearchBar: true,
+                showFilterBar: true,
+                searchPlaceholder: 'Find saved playlists',
+                emptyState: savedPlaylists.isEmpty
+                    ? const _EmptySavedView()
+                    : null,
+                builder: (context, filteredPlaylists) {
+                  if (savedPlaylists.isEmpty) return const _EmptySavedView();
 
-              return GridView.builder(
-                padding: const EdgeInsets.all(16),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  childAspectRatio: 0.75,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 24,
-                ),
-                itemCount: filteredPlaylists.length,
-                itemBuilder: (context, index) {
-                  final playlist = filteredPlaylists[index];
-                  return _SavedPlaylistTile(
-                    playlist: playlist,
-                    onTap: () {
-                      final playListmodel = PlayListmodel(
-                        playListId: playlist.playListId,
-                        playlistName: playlist.playlistName,
-                        artistBasic: playlist.artistBasic,
-                        thumbnail: playlist.thumbnail,
+                  return GridView.builder(
+                    key: const PageStorageKey('saved_playlists_grid'),
+                    padding: const EdgeInsets.all(16),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      childAspectRatio: 0.75,
+                      crossAxisSpacing: 16,
+                      mainAxisSpacing: 24,
+                    ),
+                    itemCount: filteredPlaylists.length,
+                    itemBuilder: (context, index) {
+                      final playlist = filteredPlaylists[index];
+                      return _SavedPlaylistTile(
+                        playlist: playlist,
+                        onTap: () {
+                          final playListmodel = PlayListmodel(
+                            playListId: playlist.playListId,
+                            playlistName: playlist.playlistName,
+                            artistBasic: playlist.artistBasic,
+                            thumbnail: playlist.thumbnail,
+                          );
+                          context.push(RouterPath.showPlaylistSongsRoute,
+                              extra: {
+                            'playlistData': playListmodel,
+                            'isAlbum': playlist.isAlbum,
+                          });
+                        },
+                        onRemove: () => _showRemoveDialog(context, playlist),
                       );
-                      context.push(RouterPath.showPlaylistSongsRoute, extra: {
-                        'playlistData': playListmodel,
-                        'isAlbum': playlist.isAlbum,
-                      });
                     },
-                    onRemove: () => _showRemoveDialog(context, playlist),
                   );
                 },
               );
