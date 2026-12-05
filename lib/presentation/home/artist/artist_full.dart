@@ -16,6 +16,34 @@ import 'package:nex_music/presentation/home/artist/artist_videos.dart';
 import 'package:nex_music/presentation/audio_player/widget/miniplayer.dart';
 import 'package:nex_music/repository/home_repo/repository.dart';
 
+class _SyncedTabScrollController extends ScrollController {
+  _SyncedTabScrollController({
+    required this.getInitialCollapse,
+    this.onCreatePosition,
+  });
+
+  final double Function() getInitialCollapse;
+  final void Function(double initialPixels)? onCreatePosition;
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) {
+    final initial = getInitialCollapse();
+    onCreatePosition?.call(initial);
+    return ScrollPositionWithSingleContext(
+      physics: physics,
+      context: context,
+      initialPixels: initial,
+      keepScrollOffset: keepScrollOffset,
+      oldPosition: oldPosition,
+      debugLabel: debugLabel,
+    );
+  }
+}
+
 class ArtistFullScreen extends StatefulWidget {
   final ArtistModel artist;
   const ArtistFullScreen({required this.artist, super.key});
@@ -24,9 +52,13 @@ class ArtistFullScreen extends StatefulWidget {
   State<ArtistFullScreen> createState() => _ArtistFullScreenState();
 }
 
-class _ArtistFullScreenState extends State<ArtistFullScreen> {
-  final ScrollController _scrollController = ScrollController();
-  bool _isCollapsed = false;
+class _ArtistFullScreenState extends State<ArtistFullScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+  late final List<ScrollController> _tabScrollControllers;
+  final ValueNotifier<double> _activeOffset = ValueNotifier<double>(0.0);
+  final List<double> _lastTabOffsets = [0.0, 0.0, 0.0, 0.0];
+  bool _isSyncingScroll = false;
   late ArtistModel _currentArtist;
   late final FullArtistSongBloc _songBloc;
   late final FullArtistVideoBloc _videoBloc;
@@ -37,6 +69,20 @@ class _ArtistFullScreenState extends State<ArtistFullScreen> {
   void initState() {
     super.initState();
     _currentArtist = widget.artist;
+
+    _tabController = TabController(length: 4, vsync: this);
+    _tabController.animation!.addListener(_onTabAnimation);
+    _tabScrollControllers = List.generate(4, (index) {
+      final controller = _SyncedTabScrollController(
+        getInitialCollapse: () =>
+            _activeOffset.value.clamp(0.0, _currentMaxCollapse()),
+        onCreatePosition: (initial) {
+          _lastTabOffsets[index] = initial;
+        },
+      );
+      controller.addListener(() => _onTabScroll(index));
+      return controller;
+    });
 
     final repo = context.read<Repository>();
     _songBloc = FullArtistSongBloc(repo);
@@ -55,13 +101,98 @@ class _ArtistFullScreenState extends State<ArtistFullScreen> {
     _albumBloc.add(GetArtistAlbumsEvent(artist: _currentArtist));
     _playlistBloc.add(GetFullArtistPlaylistEvent(inputText: artistName));
 
-    _scrollController.addListener(_scrollListener);
-
     // If thumbnail is empty or artistId is missing, resolve official artist details
     if (_currentArtist.thumbnail.isEmpty ||
         artistId == null ||
         artistId.isEmpty) {
       _loadArtistDetails();
+    }
+  }
+
+  double _currentMaxCollapse() {
+    if (!mounted) return 0.0;
+    final screenSize = MediaQuery.sizeOf(context).height;
+    final topPad = MediaQuery.paddingOf(context).top;
+    final minHeaderHeight = topPad + kToolbarHeight + kTextTabBarHeight;
+    final rawMaxHeight = topPad + screenSize * 0.45;
+    final maxHeaderHeight =
+        rawMaxHeight < minHeaderHeight ? minHeaderHeight : rawMaxHeight;
+    return (maxHeaderHeight - minHeaderHeight).clamp(0.0, double.infinity);
+  }
+
+  void _syncOtherTabsHeaderCollapse(int activeIndex, double headerCollapse) {
+    final maxCollapse = _currentMaxCollapse();
+    final target = headerCollapse.clamp(0.0, maxCollapse);
+    _isSyncingScroll = true;
+    try {
+      for (var i = 0; i < _tabScrollControllers.length; i++) {
+        if (i == activeIndex) continue;
+        final ctrl = _tabScrollControllers[i];
+        if (!ctrl.hasClients) continue;
+        // Only adjust tabs that haven't been scrolled past the header collapse
+        // threshold; scrolled tabs keep their own independent scroll position.
+        if (ctrl.offset <= maxCollapse + 0.5) {
+          final clamped = target.clamp(0.0, ctrl.position.maxScrollExtent);
+          if ((ctrl.offset - clamped).abs() > 0.5) {
+            ctrl.jumpTo(clamped);
+          }
+          _lastTabOffsets[i] = ctrl.offset;
+        }
+      }
+    } finally {
+      _isSyncingScroll = false;
+    }
+  }
+
+  void _onTabScroll(int index) {
+    if (_isSyncingScroll || !_tabScrollControllers[index].hasClients) return;
+    final newOffset = _tabScrollControllers[index].offset;
+    final oldOffset = _lastTabOffsets[index];
+    _lastTabOffsets[index] = newOffset;
+
+    if (_tabController.index != index) return;
+
+    final maxCollapse = _currentMaxCollapse();
+    final delta = newOffset - oldOffset;
+    if (delta.abs() < 0.0001) return;
+
+    double nextHeader = _activeOffset.value;
+    if (delta > 0) {
+      if (newOffset < 0) {
+        nextHeader = newOffset;
+      } else {
+        final base = oldOffset < 0 ? newOffset : _activeOffset.value + delta;
+        nextHeader = base.clamp(0.0, maxCollapse);
+      }
+    } else {
+      if (newOffset < 0) {
+        nextHeader = newOffset;
+      } else if (newOffset <= maxCollapse ||
+          _activeOffset.value < maxCollapse) {
+        nextHeader = (_activeOffset.value + delta).clamp(0.0, maxCollapse);
+      } else {
+        nextHeader = maxCollapse;
+      }
+    }
+
+    _activeOffset.value = nextHeader;
+    _syncOtherTabsHeaderCollapse(index, nextHeader);
+  }
+
+  void _onTabAnimation() {
+    if (!mounted) return;
+    final anim = _tabController.animation;
+    if (anim == null) return;
+
+    if (!_tabController.indexIsChanging &&
+        (anim.value - _tabController.index).abs() < 0.0005) {
+      if (_activeOffset.value < 0) {
+        _activeOffset.value = 0.0;
+      }
+      _syncOtherTabsHeaderCollapse(
+        _tabController.index,
+        _activeOffset.value,
+      );
     }
   }
 
@@ -114,32 +245,18 @@ class _ArtistFullScreenState extends State<ArtistFullScreen> {
     } catch (_) {}
   }
 
-  void _scrollListener() {
-    if (!_scrollController.hasClients) return;
-
-    final screenSize = MediaQuery.sizeOf(context);
-    final expandedHeight = screenSize.height * 0.45;
-    final threshold = expandedHeight - kToolbarHeight - 20;
-
-    if (_scrollController.offset > threshold && !_isCollapsed) {
-      setState(() {
-        _isCollapsed = true;
-      });
-    } else if (_scrollController.offset <= threshold && _isCollapsed) {
-      setState(() {
-        _isCollapsed = false;
-      });
-    }
-  }
-
   @override
   void dispose() {
     _songBloc.close();
     _videoBloc.close();
     _albumBloc.close();
     _playlistBloc.close();
-    _scrollController.removeListener(_scrollListener);
-    _scrollController.dispose();
+    _tabController.animation?.removeListener(_onTabAnimation);
+    _tabController.dispose();
+    for (final c in _tabScrollControllers) {
+      c.dispose();
+    }
+    _activeOffset.dispose();
     super.dispose();
   }
 
@@ -170,6 +287,14 @@ class _ArtistFullScreenState extends State<ArtistFullScreen> {
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context).height;
+    final topPad = MediaQuery.paddingOf(context).top;
+    final theme = Theme.of(context);
+    final minHeaderHeight = topPad + kToolbarHeight + kTextTabBarHeight;
+    final rawMaxHeight = topPad + screenSize * 0.45;
+    final maxHeaderHeight =
+        rawMaxHeight < minHeaderHeight ? minHeaderHeight : rawMaxHeight;
+    final maxCollapse =
+        (maxHeaderHeight - minHeaderHeight).clamp(0.0, double.infinity);
 
     return MultiBlocProvider(
       providers: [
@@ -178,180 +303,238 @@ class _ArtistFullScreenState extends State<ArtistFullScreen> {
         BlocProvider<FullArtistAlbumBloc>.value(value: _albumBloc),
         BlocProvider<FullArtistPlaylistBloc>.value(value: _playlistBloc),
       ],
-      child: DefaultTabController(
-        length: 4,
-        child: Scaffold(
-          bottomNavigationBar:
-              SafeArea(child: MiniPlayer(screenSize: screenSize)),
-          body: NestedScrollView(
-            controller: _scrollController,
-            physics: const BouncingScrollPhysics(),
-            headerSliverBuilder: (context, innerBoxIsScrolled) {
-              return [
-                SliverAppBar(
-                  backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                  surfaceTintColor: Colors.transparent,
-                  pinned: true,
-                  floating: false,
-                  stretch: true,
-                  elevation: 0,
-                  expandedHeight: screenSize * 0.45,
-                  leading: IconButton(
-                    icon: const Icon(CupertinoIcons.chevron_back,
-                        color: Colors.red, size: 28),
-                    onPressed: () => context.pop(),
-                  ),
-                  title: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 200),
-                    opacity: _isCollapsed ? 1.0 : 0.0,
-                    child: Text(
-                      _currentArtist.artist.name,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurface,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  actions: [
-                    BlocBuilder<SavedArtistsBloc, SavedArtistsState>(
-                      builder: (context, state) {
-                        bool isSaved = false;
-                        final artistId = _currentArtist.artist.artistId;
-                        if (artistId != null && artistId.isNotEmpty) {
-                          if (state is IsArtistSavedState &&
-                              state.artistId == artistId) {
-                            isSaved = state.isSaved;
-                          } else {
-                            context.read<SavedArtistsBloc>().add(
-                                  IsArtistSavedEvent(artistId: artistId),
-                                );
-                          }
-                        }
-                        return IconButton(
-                          icon: Icon(
-                            isSaved
-                                ? CupertinoIcons.person_crop_circle_badge_minus
-                                : CupertinoIcons.person_crop_circle_badge_plus,
-                            color: isSaved
-                                ? const Color(0xFFFF3B30)
-                                : Colors.white,
-                            size: 28,
-                          ),
-                          onPressed: () {
-                            if (artistId != null && artistId.isNotEmpty) {
-                              if (isSaved) {
-                                context.read<SavedArtistsBloc>().add(
-                                      RemoveFromSavedArtistsEvent(
-                                          artistId: artistId),
-                                    );
-                              } else {
-                                context.read<SavedArtistsBloc>().add(
-                                      AddToSavedArtistsEvent(
-                                          artist: _currentArtist),
-                                    );
-                              }
-                            }
-                          },
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  centerTitle: true,
-                  flexibleSpace: FlexibleSpaceBar(
-                    stretchModes: const [
-                      StretchMode.zoomBackground,
-                      StretchMode.blurBackground,
-                    ],
-                    background: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        // Background Image
-                        Container(
-                          color: const Color(0xFF1C1C44),
-                          child: _buildArtistImage(),
-                        ),
-                        // Gradient Overlay
-                        Container(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.1),
-                                Colors.transparent,
-                                Colors.black.withValues(alpha: 0.5),
-                                Colors.black.withValues(alpha: 0.9),
-                              ],
-                              stops: const [0.0, 0.4, 0.7, 1.0],
-                            ),
-                          ),
-                        ),
-                        // Artist Name
-                        Positioned(
-                          bottom: 60,
-                          left: 20,
-                          right: 20,
-                          child: Text(
-                            _currentArtist.artist.name,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: 'System',
-                              color: Colors.white,
-                              fontSize: 32,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  bottom: PreferredSize(
-                    preferredSize: const Size.fromHeight(kTextTabBarHeight),
-                    child: Container(
-                      color: Theme.of(context).scaffoldBackgroundColor,
-                      child: TabBar(
-                        isScrollable: true,
-                        tabAlignment: TabAlignment.center,
-                        indicatorColor: Colors.redAccent,
-                        indicatorWeight: 2,
-                        dividerColor: Theme.of(context)
-                            .dividerColor
-                            .withValues(alpha: 0.2),
-                        labelColor: Colors.redAccent,
-                        unselectedLabelColor: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.6),
-                        labelStyle: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                            letterSpacing: -0.2),
-                        tabs: const [
-                          Tab(text: "Songs"),
-                          Tab(text: "Videos"),
-                          Tab(text: "Albums"),
-                          Tab(text: "Playlists"),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ];
-            },
-            body: TabBarView(
+      child: Scaffold(
+        bottomNavigationBar:
+            SafeArea(child: MiniPlayer(screenSize: screenSize)),
+        body: Stack(
+          children: [
+            TabBarView(
+              controller: _tabController,
               children: [
-                ArtistSongs(artist: _currentArtist),
-                ArtistVideos(artist: _currentArtist),
-                ArtistAlbum(artist: _currentArtist),
-                ArtistPlaylist(artist: _currentArtist),
+                ArtistSongs(
+                  artist: _currentArtist,
+                  scrollController: _tabScrollControllers[0],
+                  topPadding: maxHeaderHeight,
+                  minHeaderHeight: minHeaderHeight,
+                ),
+                ArtistVideos(
+                  artist: _currentArtist,
+                  scrollController: _tabScrollControllers[1],
+                  topPadding: maxHeaderHeight,
+                  minHeaderHeight: minHeaderHeight,
+                ),
+                ArtistAlbum(
+                  artist: _currentArtist,
+                  scrollController: _tabScrollControllers[2],
+                  topPadding: maxHeaderHeight,
+                  minHeaderHeight: minHeaderHeight,
+                ),
+                ArtistPlaylist(
+                  artist: _currentArtist,
+                  scrollController: _tabScrollControllers[3],
+                  topPadding: maxHeaderHeight,
+                  minHeaderHeight: minHeaderHeight,
+                ),
               ],
             ),
-          ),
+            ValueListenableBuilder<double>(
+              valueListenable: _activeOffset,
+              builder: (context, offset, _) {
+                final collapseOffset = offset.clamp(0.0, maxCollapse);
+                final stretchOffset = offset < 0 ? (-offset) : 0.0;
+                final currentHeight =
+                    maxHeaderHeight - collapseOffset + stretchOffset;
+                final collapseFraction = maxCollapse > 0
+                    ? (collapseOffset / maxCollapse).clamp(0.0, 1.0)
+                    : 0.0;
+                final isCollapsed = collapseOffset > (maxCollapse - 20);
+                final heroTitleOpacity =
+                    (1.0 - collapseFraction * 1.6).clamp(0.0, 1.0);
+
+                return Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: currentHeight,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Non-interactive artist artwork & hero title so vertical
+                      // drags pass through to the active tab's scrollable.
+                      IgnorePointer(
+                        child: ClipRect(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Container(
+                                color: const Color(0xFF1C1C44),
+                                child: _buildArtistImage(),
+                              ),
+                              Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.black.withValues(alpha: 0.1),
+                                      Colors.transparent,
+                                      Colors.black.withValues(alpha: 0.5),
+                                      Colors.black.withValues(alpha: 0.9),
+                                    ],
+                                    stops: const [0.0, 0.4, 0.7, 1.0],
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                bottom: kTextTabBarHeight + 14,
+                                left: 20,
+                                right: 20,
+                                child: Opacity(
+                                  opacity: heroTitleOpacity,
+                                  child: Text(
+                                    _currentArtist.artist.name,
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: 'System',
+                                      color: Colors.white,
+                                      fontSize: 32,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                color: theme.scaffoldBackgroundColor
+                                    .withValues(alpha: collapseFraction),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      // Top toolbar (Back, collapsed title, Save Artist)
+                      Positioned(
+                        top: topPad,
+                        left: 0,
+                        right: 0,
+                        height: kToolbarHeight,
+                        child: Row(
+                          children: [
+                            IconButton(
+                              icon: const Icon(CupertinoIcons.chevron_back,
+                                  color: Colors.red, size: 28),
+                              onPressed: () => context.pop(),
+                            ),
+                            Expanded(
+                              child: AnimatedOpacity(
+                                duration: const Duration(milliseconds: 200),
+                                opacity: isCollapsed ? 1.0 : 0.0,
+                                child: Text(
+                                  _currentArtist.artist.name,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: theme.colorScheme.onSurface,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            BlocBuilder<SavedArtistsBloc, SavedArtistsState>(
+                              builder: (context, state) {
+                                bool isSaved = false;
+                                final artistId = _currentArtist.artist.artistId;
+                                if (artistId != null && artistId.isNotEmpty) {
+                                  if (state is IsArtistSavedState &&
+                                      state.artistId == artistId) {
+                                    isSaved = state.isSaved;
+                                  } else {
+                                    context.read<SavedArtistsBloc>().add(
+                                          IsArtistSavedEvent(
+                                              artistId: artistId),
+                                        );
+                                  }
+                                }
+                                return IconButton(
+                                  icon: Icon(
+                                    isSaved
+                                        ? CupertinoIcons
+                                            .person_crop_circle_badge_minus
+                                        : CupertinoIcons
+                                            .person_crop_circle_badge_plus,
+                                    color: isSaved
+                                        ? const Color(0xFFFF3B30)
+                                        : (isCollapsed
+                                            ? theme.colorScheme.onSurface
+                                            : Colors.white),
+                                    size: 28,
+                                  ),
+                                  onPressed: () {
+                                    if (artistId != null &&
+                                        artistId.isNotEmpty) {
+                                      if (isSaved) {
+                                        context.read<SavedArtistsBloc>().add(
+                                              RemoveFromSavedArtistsEvent(
+                                                  artistId: artistId),
+                                            );
+                                      } else {
+                                        context.read<SavedArtistsBloc>().add(
+                                              AddToSavedArtistsEvent(
+                                                  artist: _currentArtist),
+                                            );
+                                      }
+                                    }
+                                  },
+                                );
+                              },
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                        ),
+                      ),
+                      // Pinned TabBar at bottom of header
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: kTextTabBarHeight,
+                        child: Container(
+                          color: theme.scaffoldBackgroundColor,
+                          child: TabBar(
+                            controller: _tabController,
+                            isScrollable: true,
+                            tabAlignment: TabAlignment.center,
+                            indicatorColor: Colors.redAccent,
+                            indicatorWeight: 2,
+                            dividerColor:
+                                theme.dividerColor.withValues(alpha: 0.2),
+                            labelColor: Colors.redAccent,
+                            unselectedLabelColor: theme.colorScheme.onSurface
+                                .withValues(alpha: 0.6),
+                            labelStyle: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                              letterSpacing: -0.2,
+                            ),
+                            tabs: const [
+                              Tab(text: "Songs"),
+                              Tab(text: "Videos"),
+                              Tab(text: "Albums"),
+                              Tab(text: "Playlists"),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );

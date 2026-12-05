@@ -16,8 +16,16 @@ class ArtistTab extends StatefulWidget {
 
 class _ArtistTabState extends State<ArtistTab>
     with AutomaticKeepAliveClientMixin {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -45,6 +53,9 @@ class _ArtistTabState extends State<ArtistTab>
           }
 
           return GridView.builder(
+            key: const PageStorageKey('search_artists_grid'),
+            controller: _scrollController,
+            primary: false,
             padding: const EdgeInsets.all(20),
             physics: const BouncingScrollPhysics(),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(

@@ -6,34 +6,124 @@ import 'package:nex_music/enum/tab_route.dart';
 import 'package:nex_music/model/artistmodel.dart';
 import 'package:nex_music/presentation/recent/widgets/recent_song_tile.dart';
 
-class ArtistSongs extends StatelessWidget {
+class ArtistSongs extends StatefulWidget {
   final ArtistModel artist;
-  const ArtistSongs({required this.artist, super.key});
+  final ScrollController? scrollController;
+  final double topPadding;
+  final double minHeaderHeight;
+
+  const ArtistSongs({
+    required this.artist,
+    this.scrollController,
+    this.topPadding = 0.0,
+    this.minHeaderHeight = 0.0,
+    super.key,
+  });
+
+  @override
+  State<ArtistSongs> createState() => _ArtistSongsState();
+}
+
+class _ArtistSongsState extends State<ArtistSongs>
+    with AutomaticKeepAliveClientMixin {
+  ScrollController? _fallbackController;
+
+  ScrollController get _controller =>
+      widget.scrollController ?? (_fallbackController ??= ScrollController());
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _fallbackController?.dispose();
+    super.dispose();
+  }
+
+  Widget _buildMinScrollFiller() {
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final maxCollapse =
+            (widget.topPadding - widget.minHeaderHeight).clamp(0.0, double.infinity);
+        final targetExtent = constraints.viewportMainAxisExtent + maxCollapse;
+        final needed = targetExtent - constraints.precedingScrollExtent;
+        return SliverToBoxAdapter(
+          child: SizedBox(height: needed > 0 ? needed : 0),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return BlocBuilder<FullArtistSongBloc, FullArtistSongState>(
       buildWhen: (previous, current) => previous != current,
       builder: (context, state) {
         if (state is LoadingStata) {
-          return loadingDisk();
+          return CustomScrollView(
+            controller: _controller,
+            primary: false,
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.only(top: widget.topPadding + 80),
+                sliver: SliverToBoxAdapter(child: loadingDisk()),
+              ),
+              _buildMinScrollFiller(),
+            ],
+          );
         }
         if (state is ErrorState) {
-          return Center(
-            child: Text(state.errorMessage),
+          return Padding(
+            padding: EdgeInsets.only(top: widget.topPadding),
+            child: Center(
+              child: Text(state.errorMessage),
+            ),
           );
         }
         if (state is ArtistSongsState) {
-          return state.artistSongs.isEmpty
-              ? Center(
-                  child: Text(
-                    "No songs found.",
-                    style: Theme.of(context).textTheme.titleMedium,
+          if (state.artistSongs.isEmpty) {
+            return CustomScrollView(
+              key: const PageStorageKey('artist_songs_empty'),
+              controller: _controller,
+              primary: false,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.only(top: widget.topPadding + 80),
+                  sliver: SliverToBoxAdapter(
+                    child: Center(
+                      child: Text(
+                        "No songs found.",
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
                   ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  physics: const BouncingScrollPhysics(),
+                ),
+                _buildMinScrollFiller(),
+              ],
+            );
+          }
+
+          return CustomScrollView(
+            key: const PageStorageKey('artist_songs_list'),
+            controller: _controller,
+            primary: false,
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.only(
+                  top: widget.topPadding + 12,
+                  bottom: 12,
+                ),
+                sliver: SliverList.builder(
                   itemCount: state.artistSongs.length,
                   itemBuilder: (context, index) {
                     final songData = state.artistSongs[index];
@@ -44,7 +134,11 @@ class ArtistSongs extends StatelessWidget {
                       tabRouteENUM: TabRouteENUM.other,
                     );
                   },
-                );
+                ),
+              ),
+              _buildMinScrollFiller(),
+            ],
+          );
         }
         return const SizedBox();
       },

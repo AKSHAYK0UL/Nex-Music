@@ -106,114 +106,106 @@ class _SearchResultTabState extends State<SearchResultTab>
         BlocProvider<ArtistBloc>.value(value: _artistBloc),
       ],
       child: Scaffold(
-        body: NestedScrollView(
-          headerSliverBuilder: (context, innerBoxIsScrolled) {
-            return [
-              SliverAppBar(
-                surfaceTintColor: Colors.transparent,
-                pinned: true,
-                floating: false,
-                elevation: 0,
-                centerTitle: true,
-                leading: IconButton(
-                  icon: Icon(Icons.arrow_back_ios_new,
-                      color: theme.colorScheme.primary, size: 20),
-                  onPressed: () => context.pop(),
+        appBar: AppBar(
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: true,
+          leading: IconButton(
+            icon: Icon(Icons.arrow_back_ios_new,
+                color: theme.colorScheme.primary, size: 20),
+            onPressed: () => context.pop(),
+          ),
+          title: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              context.pushNamed(
+                RouterName.searchName,
+                extra: widget.searchText,
+              );
+            },
+            child: IgnorePointer(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: 0.0,
+                  right: _activeTabIndex == 4 ? 16.0 : 0.0,
+                  bottom: 10.0,
+                  top: 10.0,
                 ),
-                title: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    context.pushNamed(
-                      RouterName.searchName,
-                      extra: widget.searchText,
-                    );
-                  },
-                  child: IgnorePointer(
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        left: 0.0,
-                        right: _activeTabIndex == 4 ? 16.0 : 0.0,
-                        bottom: 10.0,
-                        top: 10.0,
-                      ),
-                      child: CupertinoSearchTextField(
-                        enabled: true,
-                        cursorColor: theme.colorScheme.primary,
-                        autofocus: false,
-                        placeholder: widget.searchText,
-                        placeholderStyle:
-                            TextStyle(color: theme.colorScheme.onSurface),
-                        itemColor:
-                            theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                      ),
-                    ),
-                  ),
-                ),
-                actions: [
-                  if (_activeTabIndex != 4)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8.0),
-                      child: ResultFilterMenuButton(
-                        selectedOption: _sortOption,
-                        supportsDuration:
-                            _activeTabIndex == 0 || _activeTabIndex == 1,
-                        onSelected: (option) {
-                          setState(() => _sortOption = option);
-                        },
-                      ),
-                    ),
-                ],
-                bottom: TabBar(
-                  controller: _tabController,
-                  isScrollable: true,
-                  tabAlignment: TabAlignment.start,
-                  indicatorColor: theme.colorScheme.primary,
-                  indicatorWeight: 2,
-                  dividerColor: theme.dividerColor,
-                  labelColor: theme.colorScheme.primary,
-                  unselectedLabelColor:
+                child: CupertinoSearchTextField(
+                  enabled: true,
+                  cursorColor: theme.colorScheme.primary,
+                  autofocus: false,
+                  placeholder: widget.searchText,
+                  placeholderStyle:
+                      TextStyle(color: theme.colorScheme.onSurface),
+                  itemColor:
                       theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                  labelStyle: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                      letterSpacing: -0.2),
-                  tabs: const [
-                    Tab(text: "Songs"),
-                    Tab(text: "Videos"),
-                    Tab(text: "Albums"),
-                    Tab(text: "Playlists"),
-                    Tab(text: "Artists"),
-                  ],
                 ),
               ),
-            ];
-          },
-          body: TabBarView(
+            ),
+          ),
+          actions: [
+            if (_activeTabIndex != 4)
+              Padding(
+                padding: const EdgeInsets.only(right: 8.0),
+                child: ResultFilterMenuButton(
+                  selectedOption: _sortOption,
+                  supportsDuration:
+                      _activeTabIndex == 0 || _activeTabIndex == 1,
+                  onSelected: (option) {
+                    setState(() => _sortOption = option);
+                  },
+                ),
+              ),
+          ],
+          bottom: TabBar(
             controller: _tabController,
-            children: [
-              SongsTab(
-                inputText: widget.searchText,
-                screenSize: screenSize,
-                sortOption: _sortOption,
-              ),
-              Videostab(
-                inputText: widget.searchText,
-                screenSize: screenSize,
-                sortOption: _sortOption,
-              ),
-              AlbumTab(
-                inputText: widget.searchText,
-                screenSize: screenSize,
-                sortOption: _sortOption,
-              ),
-              PlaylistTab(
-                inputText: widget.searchText,
-                screenSize: screenSize,
-                sortOption: _sortOption,
-              ),
-              ArtistTab(inputText: widget.searchText, screenSize: screenSize),
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            indicatorColor: theme.colorScheme.primary,
+            indicatorWeight: 2,
+            dividerColor: theme.dividerColor,
+            labelColor: theme.colorScheme.primary,
+            unselectedLabelColor:
+                theme.colorScheme.onSurface.withValues(alpha: 0.6),
+            labelStyle: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+                letterSpacing: -0.2),
+            tabs: const [
+              Tab(text: "Songs"),
+              Tab(text: "Videos"),
+              Tab(text: "Albums"),
+              Tab(text: "Playlists"),
+              Tab(text: "Artists"),
             ],
           ),
+        ),
+        body: TabBarView(
+          controller: _tabController,
+          children: [
+            SongsTab(
+              inputText: widget.searchText,
+              screenSize: screenSize,
+              sortOption: _sortOption,
+            ),
+            Videostab(
+              inputText: widget.searchText,
+              screenSize: screenSize,
+              sortOption: _sortOption,
+            ),
+            AlbumTab(
+              inputText: widget.searchText,
+              screenSize: screenSize,
+              sortOption: _sortOption,
+            ),
+            PlaylistTab(
+              inputText: widget.searchText,
+              screenSize: screenSize,
+              sortOption: _sortOption,
+            ),
+            ArtistTab(inputText: widget.searchText, screenSize: screenSize),
+          ],
         ),
       ),
     );

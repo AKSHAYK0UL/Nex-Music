@@ -23,8 +23,16 @@ class AlbumTab extends StatefulWidget {
 
 class AlbumTabState extends State<AlbumTab>
     with AutomaticKeepAliveClientMixin {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -52,6 +60,9 @@ class AlbumTabState extends State<AlbumTab>
             sortOption: widget.sortOption,
             builder: (context, filteredAlbums) {
               return GridView.builder(
+                key: const PageStorageKey('search_albums_grid'),
+                controller: _scrollController,
+                primary: false,
                 padding: const EdgeInsets.all(20),
                 physics: const BouncingScrollPhysics(),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(

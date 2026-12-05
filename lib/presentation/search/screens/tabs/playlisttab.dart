@@ -23,8 +23,16 @@ class PlaylistTab extends StatefulWidget {
 
 class _PlaylistTabState extends State<PlaylistTab>
     with AutomaticKeepAliveClientMixin {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -52,6 +60,9 @@ class _PlaylistTabState extends State<PlaylistTab>
             sortOption: widget.sortOption,
             builder: (context, filteredPlaylists) {
               return GridView.builder(
+                key: const PageStorageKey('search_playlists_grid'),
+                controller: _scrollController,
+                primary: false,
                 padding: const EdgeInsets.all(20),
                 physics: const BouncingScrollPhysics(),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(

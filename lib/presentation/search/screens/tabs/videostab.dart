@@ -25,8 +25,16 @@ class Videostab extends StatefulWidget {
 
 class _VideostabState extends State<Videostab>
     with AutomaticKeepAliveClientMixin {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -78,6 +86,9 @@ class _VideostabState extends State<Videostab>
                   return false;
                 },
                 child: ListView.builder(
+                  key: const PageStorageKey('search_videos_list'),
+                  controller: _scrollController,
+                  primary: false,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   physics: const BouncingScrollPhysics(),
                   itemCount:

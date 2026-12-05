@@ -24,8 +24,16 @@ class SongsTab extends StatefulWidget {
 
 class _SongsTabState extends State<SongsTab>
     with AutomaticKeepAliveClientMixin {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -73,6 +81,9 @@ class _SongsTabState extends State<SongsTab>
                   return false;
                 },
                 child: ListView.builder(
+                  key: const PageStorageKey('search_songs_list'),
+                  controller: _scrollController,
+                  primary: false,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   physics: const BouncingScrollPhysics(),
                   itemCount:
