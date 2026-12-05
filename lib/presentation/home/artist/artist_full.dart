@@ -8,6 +8,7 @@ import 'package:nex_music/bloc/full_artist_songs_bloc/bloc/full_artist_bloc.dart
 import 'package:nex_music/bloc/full_artist_video_bloc/bloc/full_artist_video_bloc_bloc.dart';
 import 'package:nex_music/bloc/saved_artists_bloc/bloc/saved_artists_bloc.dart';
 import 'package:nex_music/core/ui_component/cacheimage.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/model/artistmodel.dart';
 import 'package:nex_music/presentation/home/artist/artist_album.dart';
 import 'package:nex_music/presentation/home/artist/artist_playlist.dart';
@@ -56,9 +57,11 @@ class _ArtistFullScreenState extends State<ArtistFullScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   late final List<ScrollController> _tabScrollControllers;
+  int _activeTabIndex = 0;
   final ValueNotifier<double> _activeOffset = ValueNotifier<double>(0.0);
   final List<double> _lastTabOffsets = [0.0, 0.0, 0.0, 0.0];
   bool _isSyncingScroll = false;
+  ResultSortOption _sortOption = ResultSortOption.relevance;
   late ArtistModel _currentArtist;
   late final FullArtistSongBloc _songBloc;
   late final FullArtistVideoBloc _videoBloc;
@@ -71,6 +74,7 @@ class _ArtistFullScreenState extends State<ArtistFullScreen>
     _currentArtist = widget.artist;
 
     _tabController = TabController(length: 4, vsync: this);
+    _tabController.addListener(_onTabChanged);
     _tabController.animation!.addListener(_onTabAnimation);
     _tabScrollControllers = List.generate(4, (index) {
       final controller = _SyncedTabScrollController(
@@ -107,6 +111,11 @@ class _ArtistFullScreenState extends State<ArtistFullScreen>
         artistId.isEmpty) {
       _loadArtistDetails();
     }
+  }
+
+  void _onTabChanged() {
+    if (_activeTabIndex == _tabController.index) return;
+    setState(() => _activeTabIndex = _tabController.index);
   }
 
   double _currentMaxCollapse() {
@@ -251,6 +260,7 @@ class _ArtistFullScreenState extends State<ArtistFullScreen>
     _videoBloc.close();
     _albumBloc.close();
     _playlistBloc.close();
+    _tabController.removeListener(_onTabChanged);
     _tabController.animation?.removeListener(_onTabAnimation);
     _tabController.dispose();
     for (final c in _tabScrollControllers) {
@@ -316,24 +326,28 @@ class _ArtistFullScreenState extends State<ArtistFullScreen>
                   scrollController: _tabScrollControllers[0],
                   topPadding: maxHeaderHeight,
                   minHeaderHeight: minHeaderHeight,
+                  sortOption: _sortOption,
                 ),
                 ArtistVideos(
                   artist: _currentArtist,
                   scrollController: _tabScrollControllers[1],
                   topPadding: maxHeaderHeight,
                   minHeaderHeight: minHeaderHeight,
+                  sortOption: _sortOption,
                 ),
                 ArtistAlbum(
                   artist: _currentArtist,
                   scrollController: _tabScrollControllers[2],
                   topPadding: maxHeaderHeight,
                   minHeaderHeight: minHeaderHeight,
+                  sortOption: _sortOption,
                 ),
                 ArtistPlaylist(
                   artist: _currentArtist,
                   scrollController: _tabScrollControllers[3],
                   topPadding: maxHeaderHeight,
                   minHeaderHeight: minHeaderHeight,
+                  sortOption: _sortOption,
                 ),
               ],
             ),
@@ -442,6 +456,16 @@ class _ArtistFullScreenState extends State<ArtistFullScreen>
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: ResultFilterMenuButton(
+                                selectedOption: _sortOption,
+                                supportsDuration: _activeTabIndex < 2,
+                                onSelected: (option) {
+                                  setState(() => _sortOption = option);
+                                },
                               ),
                             ),
                             BlocBuilder<SavedArtistsBloc, SavedArtistsState>(

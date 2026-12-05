@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:nex_music/bloc/full_artist_album_bloc/bloc/fullartistalbum_bloc.dart';
 import 'package:nex_music/core/ui_component/loading_disk.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/model/artistmodel.dart';
 import 'package:nex_music/presentation/home/widget/home_playlist.dart';
 
@@ -10,12 +11,14 @@ class ArtistAlbum extends StatefulWidget {
   final ScrollController? scrollController;
   final double topPadding;
   final double minHeaderHeight;
+  final ResultSortOption sortOption;
 
   const ArtistAlbum({
     required this.artist,
     this.scrollController,
     this.topPadding = 0.0,
     this.minHeaderHeight = 0.0,
+    this.sortOption = ResultSortOption.relevance,
     super.key,
   });
 
@@ -112,40 +115,45 @@ class _ArtistAlbumState extends State<ArtistAlbum>
             );
           }
 
-          return CustomScrollView(
-            key: const PageStorageKey('artist_albums_grid'),
-            controller: _controller,
-            primary: false,
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            slivers: [
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  widget.topPadding + 20,
-                  20,
-                  20,
-                ),
-                sliver: SliverGrid.builder(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 24,
-                    crossAxisSpacing: 16,
-                    childAspectRatio: 0.78,
-                  ),
-                  itemCount: state.artistAlbums.length,
-                  itemBuilder: (BuildContext context, int index) {
-                    final playlistData = state.artistAlbums[index];
-                    return HomePlaylist(
-                      playList: playlistData,
-                      isAlbum: true,
-                    );
-                  },
-                ),
+          return ResultFilterWrapper.playlists(
+            items: state.artistAlbums,
+            sortOption: widget.sortOption,
+            builder: (context, filteredAlbums) => CustomScrollView(
+              key: const PageStorageKey('artist_albums_grid'),
+              controller: _controller,
+              primary: false,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
               ),
-              _buildMinScrollFiller(),
-            ],
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    widget.topPadding + 20,
+                    20,
+                    20,
+                  ),
+                  sliver: SliverGrid.builder(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 24,
+                      crossAxisSpacing: 16,
+                      childAspectRatio: 0.78,
+                    ),
+                    itemCount: filteredAlbums.length,
+                    itemBuilder: (BuildContext context, int index) {
+                      final playlistData = filteredAlbums[index];
+                      return HomePlaylist(
+                        playList: playlistData,
+                        isAlbum: true,
+                      );
+                    },
+                  ),
+                ),
+                _buildMinScrollFiller(),
+              ],
+            ),
           );
         }
         return const SizedBox();

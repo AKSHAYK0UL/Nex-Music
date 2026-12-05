@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:nex_music/bloc/full_artist_songs_bloc/bloc/full_artist_bloc.dart';
 import 'package:nex_music/core/ui_component/loading_disk.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/enum/tab_route.dart';
 import 'package:nex_music/model/artistmodel.dart';
 import 'package:nex_music/presentation/recent/widgets/recent_song_tile.dart';
@@ -11,12 +12,14 @@ class ArtistSongs extends StatefulWidget {
   final ScrollController? scrollController;
   final double topPadding;
   final double minHeaderHeight;
+  final ResultSortOption sortOption;
 
   const ArtistSongs({
     required this.artist,
     this.scrollController,
     this.topPadding = 0.0,
     this.minHeaderHeight = 0.0,
+    this.sortOption = ResultSortOption.relevance,
     super.key,
   });
 
@@ -110,34 +113,38 @@ class _ArtistSongsState extends State<ArtistSongs>
             );
           }
 
-          return CustomScrollView(
-            key: const PageStorageKey('artist_songs_list'),
-            controller: _controller,
-            primary: false,
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            slivers: [
-              SliverPadding(
-                padding: EdgeInsets.only(
-                  top: widget.topPadding + 12,
-                  bottom: 12,
-                ),
-                sliver: SliverList.builder(
-                  itemCount: state.artistSongs.length,
-                  itemBuilder: (context, index) {
-                    final songData = state.artistSongs[index];
-                    return RecentSongTile(
-                      songData: songData,
-                      songIndex: index,
-                      showDelete: false,
-                      tabRouteENUM: TabRouteENUM.other,
-                    );
-                  },
-                ),
+          return ResultFilterWrapper.songs(
+            items: state.artistSongs,
+            sortOption: widget.sortOption,
+            builder: (context, filteredSongs) => CustomScrollView(
+              key: const PageStorageKey('artist_songs_list'),
+              controller: _controller,
+              primary: false,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
               ),
-              _buildMinScrollFiller(),
-            ],
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.only(
+                    top: widget.topPadding + 12,
+                    bottom: 12,
+                  ),
+                  sliver: SliverList.builder(
+                    itemCount: filteredSongs.length,
+                    itemBuilder: (context, index) {
+                      final songData = filteredSongs[index];
+                      return RecentSongTile(
+                        songData: songData,
+                        songIndex: index,
+                        showDelete: false,
+                        tabRouteENUM: TabRouteENUM.other,
+                      );
+                    },
+                  ),
+                ),
+                _buildMinScrollFiller(),
+              ],
+            ),
           );
         }
         return const SizedBox();
