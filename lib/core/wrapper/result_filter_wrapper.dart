@@ -68,6 +68,7 @@ class ResultFilterWrapper<T> extends StatefulWidget {
   // Optional external sort option. When null, the wrapper manages its own state.
   final ResultSortOption? sortOption;
   final ResultSortOption initialSortOption;
+  final ResultSortOption neutralSortOption;
   final ValueChanged<ResultSortOption>? onSortChanged;
 
   // Optional external text query filter.
@@ -77,6 +78,7 @@ class ResultFilterWrapper<T> extends StatefulWidget {
   final bool showFilterBar;
   final bool showSearchBar;
   final String searchPlaceholder;
+  final List<ResultSortOption>? availableSortOptions;
   final Widget? emptyState;
 
   // Field extractors so sorting works uniformly for any model type [T].
@@ -91,11 +93,13 @@ class ResultFilterWrapper<T> extends StatefulWidget {
     required this.builder,
     this.sortOption,
     this.initialSortOption = ResultSortOption.relevance,
+    this.neutralSortOption = ResultSortOption.relevance,
     this.onSortChanged,
     this.searchQuery,
     this.showFilterBar = false,
     this.showSearchBar = false,
     this.searchPlaceholder = 'Filter results',
+    this.availableSortOptions,
     this.emptyState,
     this.nameOf,
     this.viewsOf,
@@ -110,11 +114,14 @@ class ResultFilterWrapper<T> extends StatefulWidget {
     required ResultListBuilder<Songmodel> builder,
     ResultSortOption? sortOption,
     ResultSortOption initialSortOption = ResultSortOption.relevance,
+    ResultSortOption neutralSortOption = ResultSortOption.relevance,
     ValueChanged<ResultSortOption>? onSortChanged,
     String? searchQuery,
     bool showFilterBar = false,
     bool showSearchBar = false,
     String searchPlaceholder = 'Filter songs',
+    List<ResultSortOption>? availableSortOptions,
+    String? Function(Songmodel item)? dateOf,
     Widget? emptyState,
   }) {
     return ResultFilterWrapper<Songmodel>(
@@ -123,15 +130,17 @@ class ResultFilterWrapper<T> extends StatefulWidget {
       builder: builder,
       sortOption: sortOption,
       initialSortOption: initialSortOption,
+      neutralSortOption: neutralSortOption,
       onSortChanged: onSortChanged,
       searchQuery: searchQuery,
       showFilterBar: showFilterBar,
       showSearchBar: showSearchBar,
       searchPlaceholder: searchPlaceholder,
+      availableSortOptions: availableSortOptions,
       emptyState: emptyState,
       nameOf: (s) => s.songName,
       viewsOf: (s) => s.views,
-      dateOf: (s) => s.date,
+      dateOf: dateOf ?? ((s) => s.date),
       durationSecondsOf: (s) => parseDurationSeconds(s.duration),
     );
   }
@@ -143,11 +152,13 @@ class ResultFilterWrapper<T> extends StatefulWidget {
     required ResultListBuilder<PlayListmodel> builder,
     ResultSortOption? sortOption,
     ResultSortOption initialSortOption = ResultSortOption.relevance,
+    ResultSortOption neutralSortOption = ResultSortOption.relevance,
     ValueChanged<ResultSortOption>? onSortChanged,
     String? searchQuery,
     bool showFilterBar = false,
     bool showSearchBar = false,
     String searchPlaceholder = 'Filter playlists',
+    List<ResultSortOption>? availableSortOptions,
     Widget? emptyState,
   }) {
     return ResultFilterWrapper<PlayListmodel>(
@@ -156,11 +167,13 @@ class ResultFilterWrapper<T> extends StatefulWidget {
       builder: builder,
       sortOption: sortOption,
       initialSortOption: initialSortOption,
+      neutralSortOption: neutralSortOption,
       onSortChanged: onSortChanged,
       searchQuery: searchQuery,
       showFilterBar: showFilterBar,
       showSearchBar: showSearchBar,
       searchPlaceholder: searchPlaceholder,
+      availableSortOptions: availableSortOptions,
       emptyState: emptyState,
       nameOf: (p) => p.playlistName,
       viewsOf: (p) => p.views,
@@ -453,7 +466,9 @@ class _ResultFilterWrapperState<T> extends State<ResultFilterWrapper<T>> {
                   const SizedBox(width: 6),
                   ResultFilterMenuButton(
                     selectedOption: _activeSort,
+                    neutralOption: widget.neutralSortOption,
                     supportsDuration: _supportsDuration,
+                    availableOptions: widget.availableSortOptions,
                     onSelected: _updateSort,
                   ),
                 ],
@@ -470,13 +485,17 @@ class _ResultFilterWrapperState<T> extends State<ResultFilterWrapper<T>> {
 class ResultFilterMenuButton extends StatefulWidget {
   final ResultSortOption selectedOption;
   final ValueChanged<ResultSortOption> onSelected;
+  final ResultSortOption neutralOption;
   final bool supportsDuration;
+  final List<ResultSortOption>? availableOptions;
 
   const ResultFilterMenuButton({
     super.key,
     required this.selectedOption,
     required this.onSelected,
+    this.neutralOption = ResultSortOption.relevance,
     this.supportsDuration = true,
+    this.availableOptions,
   });
 
   @override
@@ -486,7 +505,7 @@ class ResultFilterMenuButton extends StatefulWidget {
 class _ResultFilterMenuButtonState extends State<ResultFilterMenuButton> {
   final GlobalKey _buttonKey = GlobalKey();
 
-  List<ResultSortOption> get _availableOptions => [
+  List<ResultSortOption> get _availableOptions => widget.availableOptions ?? [
         ResultSortOption.relevance,
         ResultSortOption.popular,
         ResultSortOption.recent,
@@ -673,7 +692,7 @@ class _ResultFilterMenuButtonState extends State<ResultFilterMenuButton> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isActive = widget.selectedOption != ResultSortOption.relevance &&
+    final isActive = widget.selectedOption != widget.neutralOption &&
         (widget.supportsDuration ||
             (widget.selectedOption != ResultSortOption.durationAsc &&
                 widget.selectedOption != ResultSortOption.durationDesc));

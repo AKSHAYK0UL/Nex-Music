@@ -3,7 +3,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nex_music/bloc/favorites_songs_bloc/bloc/favorites_songs_bloc.dart';
-import 'package:nex_music/core/wrapper/song_filter_wrapper.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/enum/tab_route.dart';
 import 'package:nex_music/model/songmodel.dart';
 import 'package:nex_music/presentation/recent/widgets/recent_song_tile.dart';
@@ -16,6 +16,14 @@ class FavoritesSongsScreen extends StatefulWidget {
 }
 
 class _FavoritesSongsScreenState extends State<FavoritesSongsScreen> {
+  static const _sortOptions = [
+    ResultSortOption.recent,
+    ResultSortOption.durationAsc,
+    ResultSortOption.durationDesc,
+    ResultSortOption.nameAsc,
+    ResultSortOption.nameDesc,
+  ];
+
   @override
   void initState() {
     context.read<FavoritesSongsBloc>().add(GetFavoritesEvent());
@@ -59,28 +67,53 @@ class _FavoritesSongsScreenState extends State<FavoritesSongsScreen> {
 
                 final favoritesSongs = snapshot.data ?? [];
 
-                // Use the Wrapper Class here
-                return SongFilterWrapper(
-                  title: "Favorites",
-                  songs: favoritesSongs,
-                  tabRoute: TabRouteENUM.favorites,
-                  builder: (context, filteredSongs) {
-                    if (filteredSongs.isEmpty) {
-                      return const _EmptyFavoritesView();
-                    }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      child: Text(
+                        'Favorites',
+                        style: TextStyle(
+                          fontFamily: 'serif',
+                          fontSize: 30,
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(context).colorScheme.onSurface,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: ResultFilterWrapper.songs(
+                        items: favoritesSongs,
+                        initialSortOption: ResultSortOption.recent,
+                        neutralSortOption: ResultSortOption.recent,
+                        availableSortOptions: _sortOptions,
+                        showSearchBar: true,
+                        showFilterBar: true,
+                        searchPlaceholder: 'Find in Favorites',
+                        dateOf: (song) =>
+                            song.timestamp?.toDate().toIso8601String(),
+                        builder: (context, filteredSongs) {
+                          if (filteredSongs.isEmpty) {
+                            return const _EmptyFavoritesView();
+                          }
 
-                    return ListView.builder(
-                      padding: EdgeInsets.zero,
-                      itemCount: filteredSongs.length,
-                      itemBuilder: (context, index) {
-                        return RecentSongTile(
-                          songData: filteredSongs[index],
-                          songIndex: index,
-                          tabRouteENUM: TabRouteENUM.favorites,
-                        );
-                      },
-                    );
-                  },
+                          return ListView.builder(
+                            padding: EdgeInsets.zero,
+                            itemCount: filteredSongs.length,
+                            itemBuilder: (context, index) {
+                              return RecentSongTile(
+                                songData: filteredSongs[index],
+                                songIndex: index,
+                                tabRouteENUM: TabRouteENUM.favorites,
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 );
               },
             );

@@ -9,7 +9,7 @@ import 'package:nex_music/bloc/homesection_bloc/homesection_bloc.dart';
 import 'package:nex_music/bloc/offline_songs_bloc/bloc/offline_songs_bloc.dart';
 import 'package:nex_music/core/route/go_router/go_router.dart';
 import 'package:nex_music/core/ui_component/snackbar.dart';
-import 'package:nex_music/core/wrapper/song_filter_wrapper.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/enum/tab_route.dart';
 import 'package:nex_music/presentation/audio_player/widget/miniplayer.dart';
 import 'package:nex_music/presentation/recent/widgets/recent_song_tile.dart';
@@ -25,6 +25,14 @@ class SavedSongs extends StatefulWidget {
 
 class _SavedSongsState extends State<SavedSongs>
     with SingleTickerProviderStateMixin {
+  static const _sortOptions = [
+    ResultSortOption.recent,
+    ResultSortOption.durationAsc,
+    ResultSortOption.durationDesc,
+    ResultSortOption.nameAsc,
+    ResultSortOption.nameDesc,
+  ];
+
   late final TabController _tabController;
   bool _isRefreshing = false;
 
@@ -130,93 +138,119 @@ class _SavedSongsState extends State<SavedSongs>
             );
           }
           if (state is OfflineSongsDataState) {
-            return SongFilterWrapper(
-              title: 'Downloads',
-              songs: state.songs,
-              tabRoute: TabRouteENUM.download,
-              builder: (context, filteredSongs) {
-                return Column(
-                  children: [
-                    // Tab bar
-                    BlocBuilder<DownloadManagerBloc, DownloadManagerState>(
-                      buildWhen: (p, c) =>
-                          p.activeTasks.length != c.activeTasks.length,
-                      builder: (context, dmState) {
-                        final count = dmState.activeTasks.length;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: TabBar(
-                            controller: _tabController,
-                            indicatorColor: Colors.red,
-                            labelColor: Colors.red,
-                            dividerColor: Colors.transparent,
-                            unselectedLabelColor: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.6),
-                            tabs: [
-                              const Tab(text: 'Saved'),
-                              Tab(
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Text('Pending'),
-                                    if (count > 0) ...[
-                                      const SizedBox(width: 6),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 6, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: Colors.red,
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                        ),
-                                        child: Text(
-                                          '$count',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: Text(
+                    'Downloads',
+                    style: TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 30,
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).colorScheme.onSurface,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: ResultFilterWrapper.songs(
+                    items: state.songs,
+                    initialSortOption: ResultSortOption.recent,
+                    neutralSortOption: ResultSortOption.recent,
+                    availableSortOptions: _sortOptions,
+                    showSearchBar: true,
+                    showFilterBar: true,
+                    searchPlaceholder: 'Find in Downloads',
+                    dateOf: (song) =>
+                        song.timestamp?.toDate().toIso8601String(),
+                    builder: (context, filteredSongs) {
+                      return Column(
+                        children: [
+                          BlocBuilder<DownloadManagerBloc,
+                              DownloadManagerState>(
+                            buildWhen: (p, c) =>
+                                p.activeTasks.length != c.activeTasks.length,
+                            builder: (context, dmState) {
+                              final count = dmState.activeTasks.length;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: TabBar(
+                                  controller: _tabController,
+                                  indicatorColor: Colors.red,
+                                  labelColor: Colors.red,
+                                  dividerColor: Colors.transparent,
+                                  unselectedLabelColor: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: 0.6),
+                                  tabs: [
+                                    const Tab(text: 'Saved'),
+                                    Tab(
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Text('Pending'),
+                                          if (count > 0) ...[
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: Colors.red,
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                              ),
+                                              child: Text(
+                                                '$count',
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
-                                    ],
+                                    ),
                                   ],
                                 ),
-                              ),
-                            ],
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
-
-                    // Tab views
-                    Expanded(
-                      child: TabBarView(
-                        controller: _tabController,
-                        children: [
-                          filteredSongs.isEmpty
-                              ? const _EmptyDownloadsView()
-                              : ListView.builder(
-                                  padding: EdgeInsets.zero,
-                                  itemCount: filteredSongs.length,
-                                  itemBuilder: (context, index) =>
-                                      RecentSongTile(
-                                    key: ValueKey(filteredSongs[index].vId),
-                                    songData: filteredSongs[index],
-                                    songIndex: index,
-                                    tabRouteENUM: TabRouteENUM.download,
-                                    playlistSongs: filteredSongs,
-                                  ),
-                                ),
-                          // Pending tab shows all pending tasks
-                          const _PendingTab(),
+                          Expanded(
+                            child: TabBarView(
+                              controller: _tabController,
+                              children: [
+                                filteredSongs.isEmpty
+                                    ? const _EmptyDownloadsView()
+                                    : ListView.builder(
+                                        padding: EdgeInsets.zero,
+                                        itemCount: filteredSongs.length,
+                                        itemBuilder: (context, index) =>
+                                            RecentSongTile(
+                                          key: ValueKey(
+                                              filteredSongs[index].vId),
+                                          songData: filteredSongs[index],
+                                          songIndex: index,
+                                          tabRouteENUM: TabRouteENUM.download,
+                                          playlistSongs: filteredSongs,
+                                        ),
+                                      ),
+                                const _PendingTab(),
+                              ],
+                            ),
+                          ),
                         ],
-                      ),
-                    ),
-                  ],
-                );
-              },
+                      );
+                    },
+                  ),
+                ),
+              ],
             );
           }
           return const SizedBox();
