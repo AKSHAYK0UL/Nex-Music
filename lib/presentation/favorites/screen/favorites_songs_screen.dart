@@ -88,6 +88,8 @@ class _FavoritesSongsScreenState extends State<FavoritesSongsScreen> {
                         items: favoritesSongs,
                         initialSortOption: ResultSortOption.recent,
                         neutralSortOption: ResultSortOption.recent,
+                        persistenceKey:
+                            ResultFilterStorageKey.favoriteSongs,
                         availableSortOptions: _sortOptions,
                         showSearchBar: true,
                         showFilterBar: true,

@@ -30,3 +30,6 @@ const pausedDownloadsBox = "pausedDownloadsBox";
 // Hive box for persisting YouTube Music authentication cookie.
 const ytMusicCookieBox = "ytMusicCookieBox";
 const ytMusicCookieKey = "ytMusicCookie";
+
+// Hive box for saved result-filter sort selections.
+const resultFilterPreferencesBox = "resultFilterPreferencesBox";

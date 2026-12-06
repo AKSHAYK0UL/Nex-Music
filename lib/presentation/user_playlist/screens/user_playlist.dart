@@ -226,6 +226,9 @@ class _UserPlaylistState extends State<UserPlaylist> {
                     ResultFilterWrapper.metadataDateValue(playlist.timestamp),
                 initialSortOption: ResultSortOption.recent,
                 neutralSortOption: ResultSortOption.recent,
+                persistenceKey: widget.pickMode
+                    ? null
+                    : ResultFilterStorageKey.createdPlaylists,
                 availableSortOptions: _playlistSortOptions,
                 showSearchBar: true,
                 showFilterBar: true,
@@ -340,6 +343,7 @@ class _UserPlaylistState extends State<UserPlaylist> {
                     ResultFilterWrapper.metadataDateValue(playlist.timestamp),
                 initialSortOption: ResultSortOption.recent,
                 neutralSortOption: ResultSortOption.recent,
+                persistenceKey: ResultFilterStorageKey.savedPlaylists,
                 availableSortOptions: _playlistSortOptions,
                 showSearchBar: true,
                 showFilterBar: true,

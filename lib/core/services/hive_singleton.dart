@@ -184,6 +184,26 @@ class HiveDataBaseSingleton {
     return Hive.box<String>(ytMusicCookieBox);
   }
 
+  Box<String> get _resultFilterPreferencesBox =>
+      Hive.box<String>(resultFilterPreferencesBox);
+
+  String? getResultFilterSortOption(String key) {
+    try {
+      return _resultFilterPreferencesBox.get(key);
+    } catch (e) {
+      debugPrint('Error reading result filter preference ($key): $e');
+      return null;
+    }
+  }
+
+  Future<void> saveResultFilterSortOption(String key, String option) async {
+    try {
+      await _resultFilterPreferencesBox.put(key, option);
+    } catch (e) {
+      debugPrint('Error saving result filter preference ($key): $e');
+    }
+  }
+
   Future<void> saveYtMusicCookie(String cookie) async {
     try {
       final box = getYtMusicCookieBox;

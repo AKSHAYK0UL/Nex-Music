@@ -114,6 +114,7 @@ class _SavedAlbumsScreenState extends State<SavedAlbumsScreen> {
                                 album.timestamp),
                         initialSortOption: ResultSortOption.recent,
                         neutralSortOption: ResultSortOption.recent,
+                        persistenceKey: ResultFilterStorageKey.savedAlbums,
                         availableSortOptions: _albumSortOptions,
                         showSearchBar: true,
                         showFilterBar: true,

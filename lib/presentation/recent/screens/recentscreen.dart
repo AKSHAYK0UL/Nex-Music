@@ -95,6 +95,7 @@ class _RecentScreenState extends State<RecentScreen> {
                           items: songs,
                           initialSortOption: ResultSortOption.recent,
                           neutralSortOption: ResultSortOption.recent,
+                          persistenceKey: ResultFilterStorageKey.recentSongs,
                           availableSortOptions: _sortOptions,
                           showSearchBar: true,
                           showFilterBar: true,

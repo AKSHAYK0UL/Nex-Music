@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
+import 'package:nex_music/core/services/hive_singleton.dart';
 import 'package:nex_music/model/playlistmodel.dart';
 import 'package:nex_music/model/songmodel.dart';
 
@@ -56,6 +58,16 @@ extension ResultSortOptionX on ResultSortOption {
   }
 }
 
+abstract final class ResultFilterStorageKey {
+  static const recentSongs = 'library.recent.songs';
+  static const favoriteSongs = 'library.favorite.songs';
+  static const downloadedSongs = 'library.downloaded.songs';
+  static const createdPlaylists = 'library.playlists.created';
+  static const savedPlaylists = 'library.playlists.saved';
+  static const savedAlbums = 'library.albums.saved';
+  static const savedArtists = 'library.artists.saved';
+}
+
 typedef ResultListBuilder<T> = Widget Function(
   BuildContext context,
   List<T> filteredItems,
@@ -73,6 +85,7 @@ class ResultFilterWrapper<T> extends StatefulWidget {
 
   // Optional external text query filter.
   final String? searchQuery;
+  final String? persistenceKey;
 
   // Standalone controls for future screens (e.g. Artist tabs).
   final bool showFilterBar;
@@ -96,6 +109,7 @@ class ResultFilterWrapper<T> extends StatefulWidget {
     this.neutralSortOption = ResultSortOption.relevance,
     this.onSortChanged,
     this.searchQuery,
+    this.persistenceKey,
     this.showFilterBar = false,
     this.showSearchBar = false,
     this.searchPlaceholder = 'Filter results',
@@ -117,6 +131,7 @@ class ResultFilterWrapper<T> extends StatefulWidget {
     ResultSortOption neutralSortOption = ResultSortOption.relevance,
     ValueChanged<ResultSortOption>? onSortChanged,
     String? searchQuery,
+    String? persistenceKey,
     bool showFilterBar = false,
     bool showSearchBar = false,
     String searchPlaceholder = 'Filter songs',
@@ -133,6 +148,7 @@ class ResultFilterWrapper<T> extends StatefulWidget {
       neutralSortOption: neutralSortOption,
       onSortChanged: onSortChanged,
       searchQuery: searchQuery,
+      persistenceKey: persistenceKey,
       showFilterBar: showFilterBar,
       showSearchBar: showSearchBar,
       searchPlaceholder: searchPlaceholder,
@@ -155,6 +171,7 @@ class ResultFilterWrapper<T> extends StatefulWidget {
     ResultSortOption neutralSortOption = ResultSortOption.relevance,
     ValueChanged<ResultSortOption>? onSortChanged,
     String? searchQuery,
+    String? persistenceKey,
     bool showFilterBar = false,
     bool showSearchBar = false,
     String searchPlaceholder = 'Filter playlists',
@@ -170,6 +187,7 @@ class ResultFilterWrapper<T> extends StatefulWidget {
       neutralSortOption: neutralSortOption,
       onSortChanged: onSortChanged,
       searchQuery: searchQuery,
+      persistenceKey: persistenceKey,
       showFilterBar: showFilterBar,
       showSearchBar: showSearchBar,
       searchPlaceholder: searchPlaceholder,
@@ -327,7 +345,24 @@ class _ResultFilterWrapperState<T> extends State<ResultFilterWrapper<T>> {
   @override
   void initState() {
     super.initState();
-    _internalSort = widget.initialSortOption;
+    _internalSort = _restoredSortOption;
+  }
+
+  ResultSortOption get _restoredSortOption {
+    if (widget.sortOption != null || widget.persistenceKey == null) {
+      return widget.initialSortOption;
+    }
+
+    final savedValue = HiveDataBaseSingleton.instance
+        .getResultFilterSortOption(widget.persistenceKey!);
+    if (savedValue == null) return widget.initialSortOption;
+
+    for (final option in ResultSortOption.values) {
+      if (option.name == savedValue && _isSortOptionAvailable(option)) {
+        return option;
+      }
+    }
+    return widget.initialSortOption;
   }
 
   ResultSortOption get _activeSort => widget.sortOption ?? _internalSort;
@@ -335,11 +370,27 @@ class _ResultFilterWrapperState<T> extends State<ResultFilterWrapper<T>> {
 
   bool get _supportsDuration => widget.durationSecondsOf != null;
 
+  bool _isSortOptionAvailable(ResultSortOption option) {
+    final configuredOptions = widget.availableSortOptions;
+    if (configuredOptions != null) return configuredOptions.contains(option);
+    if ((option == ResultSortOption.durationAsc ||
+            option == ResultSortOption.durationDesc) &&
+        !_supportsDuration) {
+      return false;
+    }
+    return true;
+  }
+
   void _updateSort(ResultSortOption option) {
     if (widget.sortOption == null) {
       setState(() => _internalSort = option);
     }
     widget.onSortChanged?.call(option);
+    final key = widget.persistenceKey;
+    if (key != null) {
+      unawaited(HiveDataBaseSingleton.instance
+          .saveResultFilterSortOption(key, option.name));
+    }
   }
 
   List<T> get _processedItems {

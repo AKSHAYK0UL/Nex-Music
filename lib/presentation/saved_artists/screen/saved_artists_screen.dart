@@ -101,6 +101,7 @@ class _SavedArtistsScreenState extends State<SavedArtistsScreen> {
                                 artist.timestamp),
                         initialSortOption: ResultSortOption.recent,
                         neutralSortOption: ResultSortOption.recent,
+                        persistenceKey: ResultFilterStorageKey.savedArtists,
                         availableSortOptions: _artistSortOptions,
                         showSearchBar: true,
                         showFilterBar: true,

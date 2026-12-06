@@ -159,6 +159,8 @@ class _SavedSongsState extends State<SavedSongs>
                     items: state.songs,
                     initialSortOption: ResultSortOption.recent,
                     neutralSortOption: ResultSortOption.recent,
+                    persistenceKey:
+                        ResultFilterStorageKey.downloadedSongs,
                     availableSortOptions: _sortOptions,
                     showSearchBar: true,
                     showFilterBar: true,
