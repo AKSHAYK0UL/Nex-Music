@@ -105,6 +105,7 @@ Future<void> main() async {
   await Hive.openBox<bool>(cdnPreferenceBox);
   await Hive.openBox<HivePausedDownload>(pausedDownloadsBox);
   await Hive.openBox<String>(ytMusicCookieBox);
+  await Hive.openBox<String>(resultFilterPreferencesBox);
 
   // Initialize device info service for platform aware user agents.
   await DeviceInfoService.instance.ensureInitialized();
@@ -221,7 +222,11 @@ class MyApp extends StatelessWidget {
             ),
           ),
           BlocProvider(
-            create: (context) => FavoritesBloc(context.read<DbRepository>()),
+            create: (context) {
+              final bloc = FavoritesBloc(context.read<DbRepository>());
+              myAudioHandler.setFavoritesBloc(bloc);
+              return bloc;
+            },
           ),
           BlocProvider(
             create: (context) => SavedArtistsBloc(context.read<DbRepository>()),

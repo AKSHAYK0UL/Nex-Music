@@ -1481,6 +1481,7 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
     songPosition = _audioPlayer.positionStream;
     bufferedPositionStream = _audioPlayer.bufferedPositionStream;
 
+    _audioPlayerHandler.setDbRepository(_dbRepository);
     _initializeAudioPlayerListeners();
     _initAudioSession();
 
@@ -1839,8 +1840,9 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
     _audioPlayer.seek(event.position);
   }
 
-  void _toggleLoop(LoopEvent event, Emitter<SongstreamState> emit) {
-    _audioPlayer.setLoopMode(
+  Future<void> _toggleLoop(
+      LoopEvent event, Emitter<SongstreamState> emit) async {
+    await _audioPlayer.setLoopMode(
         _audioPlayer.loopMode == LoopMode.one ? LoopMode.off : LoopMode.one);
     _emitPlaybackState(emit);
   }
