@@ -149,6 +149,11 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
   late Songmodel _currentSong;
   final ValueNotifier<bool> _isLocked = ValueNotifier(false);
 
+  double _sp(double v) {
+    final double k = (widget.screenSize / 852).clamp(0.82, 1.12).toDouble();
+    return v * k;
+  }
+
   static int? _parseDurationString(String? durationStr) {
     if (durationStr == null || durationStr.trim().isEmpty) return null;
     final parts = durationStr.trim().split(':');
@@ -514,15 +519,16 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
                               child: _buildLyricsArea(context, isDark),
                             ),
 
-                            // Bottom controls area with swipe-up detector to open queue
                             _LyricsSwipeUpDetector(
                               onSwipeUp: widget.onOpenQueue,
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  SizedBox(height: _sp(16)),
+
+                                  // Progress bar
                                   StreamBuilderWidget(
                                       screenSize: widget.screenSize),
-                                  const SizedBox(height: 7),
 
                                   // Controls (Prev, Play/Pause, Next)
                                   Padding(
@@ -570,14 +576,17 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
                                     ),
                                   ),
 
-                                  const SizedBox(height: 30),
+                                  // Controls -> volume slider
+                                  SizedBox(height: _sp(22)),
 
                                   // Volume Slider
                                   VolumeSlider(screenWidth: widget.screenWidth),
 
-                                  const SizedBox(height: 16),
+                                  // Volume -> bottom actions
+                                  SizedBox(height: _sp(18)),
 
-                                  // Bottom Action Buttons matching audio player styling & layout
+                                  // Bottom Action Buttons (same layout as
+                                  // audio player)
                                   _buildBottomActionButtons(context),
 
                                   // Bottom grab pill (tap opens up next bottom sheet)
@@ -1066,11 +1075,10 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
     );
   }
 
-  // Bottom Action Buttons (Player, Sync, Shuffle/Loop in one, Menu)
+  // Bottom Action Buttons (Player, Sync, Shuffle/Loop in one, Source)
   Widget _buildBottomActionButtons(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(
-        bottom: widget.screenSize * 0.024,
         left: widget.screenWidth * 0.12,
         right: widget.screenWidth * 0.12,
       ),
@@ -1231,7 +1239,7 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onOpenQueue,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10.0, horizontal: 40.0),
+          padding: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 40.0),
           child: Container(
             width: 40,
             height: 5,
