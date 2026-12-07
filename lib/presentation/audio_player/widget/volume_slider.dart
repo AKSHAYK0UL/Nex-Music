@@ -26,6 +26,7 @@ class VolumeSlider extends StatelessWidget {
         },
         builder: (context, state) {
           final volumeInfo = VolumeInfoModel.fromState(state);
+          final onSurface = Theme.of(context).colorScheme.onSurface;
 
           return Row(
             spacing: 3,
@@ -41,30 +42,19 @@ class VolumeSlider extends StatelessWidget {
                               ? CupertinoIcons.speaker_2_fill
                               : CupertinoIcons.speaker_3_fill,
                   size: 20,
-                  color: Theme.of(context).colorScheme.onSurface,
+                  color: onSurface.withValues(alpha: 0.65),
                 ),
               ),
               Expanded(
                 child: SliderTheme(
                   data: SliderTheme.of(context).copyWith(
-                    trackHeight: 3,
+                    trackHeight: 6,
                     thumbShape:
                         const RoundSliderThumbShape(enabledThumbRadius: 6),
                     overlayShape: SliderComponentShape.noOverlay,
-                    activeTrackColor: volumeInfo.volume < 0.5
-                        ? Colors.green
-                        : volumeInfo.volume < 0.75
-                            ? Colors.orange
-                            : Colors.red,
-                    inactiveTrackColor: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.16),
-                    thumbColor: volumeInfo.volume < 0.5
-                        ? Colors.green
-                        : volumeInfo.volume < 0.75
-                            ? Colors.orange
-                            : Colors.red,
+                    activeTrackColor: onSurface.withValues(alpha: 0.85),
+                    inactiveTrackColor: onSurface.withValues(alpha: 0.16),
+                    thumbColor: onSurface,
                   ),
                   child: Slider(
                     value: volumeInfo.isMuted ? 0.0 : volumeInfo.volume,

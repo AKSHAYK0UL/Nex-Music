@@ -7,10 +7,10 @@ import 'package:nex_music/bloc/songstream_bloc/bloc/songstream_bloc.dart';
 import 'package:nex_music/model/audioplayerstream.dart';
 
 class StreamBuilderWidget extends StatefulWidget {
-  final double screenSize;
+  final double screenWidth;
   const StreamBuilderWidget({
     super.key,
-    required this.screenSize,
+    required this.screenWidth,
   });
 
   @override
@@ -206,15 +206,16 @@ class _StreamBuilderWidgetState extends State<StreamBuilderWidget> {
   }) {
     return RepaintBoundary(
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: widget.screenSize * 0.0388),
+        padding: EdgeInsets.symmetric(horizontal: widget.screenWidth * 0.08),
         child: SizedBox(
           height: 48,
           child: ProgressBar(
             progress: progress,
             buffered: buffered,
             total: total,
-            barHeight: 5,
+            barHeight: 7,
             thumbRadius: 6,
+            thumbGlowRadius: 0,
             timeLabelLocation: TimeLabelLocation.below,
             timeLabelPadding: 6,
             baseBarColor:
@@ -225,9 +226,12 @@ class _StreamBuilderWidgetState extends State<StreamBuilderWidget> {
                 Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.85),
             thumbColor: Theme.of(context).colorScheme.onSurface,
             timeLabelTextStyle: TextStyle(
-              color: Theme.of(context).colorScheme.onSurface,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurface
+                  .withValues(alpha: 0.55),
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
             onSeek: onSeek,

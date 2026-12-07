@@ -313,6 +313,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     final songIndex = widget.routeData["songindex"] as int;
 
     final theme = Theme.of(context);
+    final bottomActionColor = Colors.white.withValues(alpha: 0.65);
 
     final double k = (screenSize / 852).clamp(0.82, 1.12).toDouble();
     double sp(double v) => v * k;
@@ -672,7 +673,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                 // Stack(
                                 //   alignment: Alignment.bottomCenter,
                                 //   children: [
-                                StreamBuilderWidget(screenSize: screenSize),
+                                StreamBuilderWidget(screenWidth: screenWidth),
                                 // Positioned(
                                 //   left: 0,
                                 //   right: 0,
@@ -799,8 +800,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                             icon: Icon(
                                               CupertinoIcons
                                                   .person_crop_circle_fill,
-                                              color: Colors.red
-                                                  .withValues(alpha: 0.8),
+                                              color: bottomActionColor,
                                               size: 28.5,
                                             ),
                                           );
@@ -810,8 +810,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                         onPressed: _openLyrics,
                                         icon: Icon(
                                           Icons.lyrics_outlined,
-                                          color:
-                                              Colors.red.withValues(alpha: 0.8),
+                                          color: bottomActionColor,
                                           size: 28.5,
                                         ),
                                       ),
@@ -832,8 +831,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                                       .getLoopStatus
                                                   ? FontAwesomeIcons.repeat
                                                   : FontAwesomeIcons.shuffle,
-                                              color: Colors.red
-                                                  .withValues(alpha: 0.8),
+                                              color: bottomActionColor,
                                               size: 23,
                                             ),
                                           );
@@ -899,19 +897,15 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                                             valueColor:
                                                                 AlwaysStoppedAnimation<
                                                                     Color>(
-                                                              Colors.red
-                                                                  .withValues(
-                                                                      alpha:
-                                                                          0.6),
+                                                              bottomActionColor,
                                                             ),
                                                           ),
                                                           // Cloud download icon
                                                           Icon(
                                                             CupertinoIcons
                                                                 .cloud_download,
-                                                            color: Colors.red
-                                                                .withValues(
-                                                                    alpha: 0.6),
+                                                            color:
+                                                                bottomActionColor,
                                                             size: 16,
                                                           ),
                                                         ],
@@ -927,9 +921,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                                             screenSize),
                                                     icon: FaIcon(
                                                       FontAwesomeIcons.list,
-                                                      color: Colors.red
-                                                          .withValues(
-                                                              alpha: 0.8),
+                                                      color: bottomActionColor,
                                                       size: 24,
                                                     ),
                                                   );

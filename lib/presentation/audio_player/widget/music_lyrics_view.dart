@@ -528,7 +528,8 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
 
                                   // Progress bar
                                   StreamBuilderWidget(
-                                      screenSize: widget.screenSize),
+                                    screenWidth: widget.screenWidth,
+                                  ),
 
                                   // Controls (Prev, Play/Pause, Next)
                                   Padding(
