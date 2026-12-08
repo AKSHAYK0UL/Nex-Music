@@ -283,8 +283,8 @@ class AppRouter {
             return CustomTransitionPage(
               opaque: false,
               key: state.pageKey,
-              transitionDuration: const Duration(milliseconds: 300),
-              reverseTransitionDuration: const Duration(milliseconds: 260),
+              transitionDuration: const Duration(milliseconds: 240),
+              reverseTransitionDuration: const Duration(milliseconds: 220),
               child: Builder(
                 builder: (context) {
                   return AudioPlayerScreen(routeData: extra!);
@@ -292,7 +292,7 @@ class AppRouter {
               ),
               transitionsBuilder:
                   (context, animation, secondaryAnimation, child) {
-                const appleCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+                const appleCurve = Cubic(0.16, 1.0, 0.3, 1.0);
                 final curved = CurvedAnimation(
                   parent: animation,
                   curve: appleCurve,
@@ -300,8 +300,8 @@ class AppRouter {
                 );
                 final fadeCurve = CurvedAnimation(
                   parent: animation,
-                  curve: const Interval(0.0, 0.65, curve: Curves.easeOut),
-                  reverseCurve: const Interval(0.1, 1.0, curve: Curves.easeIn),
+                  curve: const Interval(0.0, 0.7, curve: Curves.easeOut),
+                  reverseCurve: const Interval(0.0, 1.0, curve: Curves.easeOut),
                 );
 
                 return Stack(
@@ -341,7 +341,7 @@ class AppRouter {
                       opacity: fadeCurve,
                       child: SlideTransition(
                         position: Tween<Offset>(
-                          begin: const Offset(0.0, 0.06),
+                          begin: const Offset(0.0, 0.04),
                           end: Offset.zero,
                         ).animate(curved),
                         child: child,

@@ -153,7 +153,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     );
     _dragResetController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 180),
+      duration: const Duration(milliseconds: 150),
     );
     _lyricsSlideAnimation = Tween<Offset>(
       begin: const Offset(0.0, 1.0),

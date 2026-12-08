@@ -23,8 +23,8 @@ class AudioPlayerTransition {
 
     final curved = CurvedAnimation(
       parent: animation,
-      curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-      reverseCurve: const Cubic(0.22, 1.0, 0.36, 1.0),
+      curve: const Cubic(0.16, 1.0, 0.3, 1.0),
+      reverseCurve: const Cubic(0.16, 1.0, 0.3, 1.0),
     );
 
     return AnimatedBuilder(
@@ -32,20 +32,38 @@ class AudioPlayerTransition {
       builder: (context, child) {
         final t = curved.value;
         final radius = lerpDouble(8.0, 0.0, t) ?? 0.0;
+        final fade = 0.22 * t;
+        final solidStop = (1.0 - fade).clamp(0.0, 1.0);
+
         return DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(radius),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.28 * (1.0 - t * 0.5)),
-                blurRadius: 24 * (1.0 - t * 0.4),
-                offset: Offset(0, 8 * (1.0 - t)),
+                color: Colors.black.withValues(alpha: 0.24 * (1.0 - t)),
+                blurRadius: 20 * (1.0 - t),
+                offset: Offset(0, 6 * (1.0 - t)),
               ),
             ],
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(radius),
-            child: child,
+            child: fade <= 0.005
+                ? child
+                : ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (rect) => LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: const [
+                        Colors.black,
+                        Colors.black,
+                        Colors.transparent,
+                      ],
+                      stops: [0.0, solidStop, 1.0],
+                    ).createShader(rect),
+                    child: child,
+                  ),
           ),
         );
       },
