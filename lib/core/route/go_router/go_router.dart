@@ -1,6 +1,9 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:nex_music/presentation/audio_player/widget/audio_player_transition.dart';
 import 'package:nex_music/model/playlistmodel.dart';
 import 'package:nex_music/presentation/audio_books/screens/audiobook_screen.dart';
 import 'package:nex_music/presentation/audio_player/screen/audio_player.dart';
@@ -103,7 +106,8 @@ class AppRouter {
                           );
                         } else if (extra is Map<String, dynamic>) {
                           return ShowPlaylist(
-                            playlistData: extra['playlistData'] as PlayListmodel,
+                            playlistData:
+                                extra['playlistData'] as PlayListmodel,
                             isAlbum: extra['isAlbum'] as bool? ?? false,
                           );
                         }
@@ -143,8 +147,8 @@ class AppRouter {
                   path: RouterPath.searchRoute,
                   name: RouterName.searchName,
                   builder: (context, state) {
-                    final extra=state.extra as String?;
-                    return  SearchScreen(searchText: extra);
+                    final extra = state.extra as String?;
+                    return SearchScreen(searchText: extra);
                   },
                   routes: [
                     GoRoute(
@@ -279,8 +283,8 @@ class AppRouter {
             return CustomTransitionPage(
               opaque: false,
               key: state.pageKey,
-              transitionDuration: const Duration(milliseconds: 250),
-              reverseTransitionDuration: const Duration(milliseconds: 120),
+              transitionDuration: const Duration(milliseconds: 300),
+              reverseTransitionDuration: const Duration(milliseconds: 260),
               child: Builder(
                 builder: (context) {
                   return AudioPlayerScreen(routeData: extra!);
@@ -288,16 +292,62 @@ class AppRouter {
               ),
               transitionsBuilder:
                   (context, animation, secondaryAnimation, child) {
-                const begin = Offset(0.0, 1.0);
-                const end = Offset.zero;
-                const curve = Curves.fastOutSlowIn;
+                const appleCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+                final curved = CurvedAnimation(
+                  parent: animation,
+                  curve: appleCurve,
+                  reverseCurve: Curves.easeOutCubic,
+                );
+                final fadeCurve = CurvedAnimation(
+                  parent: animation,
+                  curve: const Interval(0.0, 0.65, curve: Curves.easeOut),
+                  reverseCurve: const Interval(0.1, 1.0, curve: Curves.easeIn),
+                );
 
-                var slideTween = Tween(begin: begin, end: end)
-                    .chain(CurveTween(curve: curve));
-
-                return SlideTransition(
-                  position: animation.drive(slideTween),
-                  child: child,
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    IgnorePointer(
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: AudioPlayerTransition.dragProgress,
+                        builder: (context, drag, blurChild) {
+                          return AnimatedBuilder(
+                            animation: curved,
+                            builder: (context, innerChild) {
+                              final opacity =
+                                  (curved.value * (1.0 - drag)).clamp(0.0, 1.0);
+                              return Opacity(
+                                opacity: opacity,
+                                child: innerChild,
+                              );
+                            },
+                            child: blurChild,
+                          );
+                        },
+                        child: RepaintBoundary(
+                          child: ClipRect(
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                              child: ColoredBox(
+                                color: Colors.black.withValues(alpha: 0.28),
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    FadeTransition(
+                      opacity: fadeCurve,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0.0, 0.06),
+                          end: Offset.zero,
+                        ).animate(curved),
+                        child: child,
+                      ),
+                    ),
+                  ],
                 );
               },
             );

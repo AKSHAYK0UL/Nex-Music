@@ -11,6 +11,7 @@ import 'package:nex_music/enum/quality.dart';
 import 'package:nex_music/enum/song_miniplayer_route.dart';
 import 'package:nex_music/model/songmodel.dart';
 import 'package:nex_music/core/theme/app_colors.dart';
+import 'package:nex_music/presentation/audio_player/widget/audio_player_transition.dart';
 
 ThumbnailQuality quality = ThumbnailQuality.low;
 
@@ -41,6 +42,7 @@ class _MiniPlayerState extends State<MiniPlayer> {
   Future<void> _navigateToAudioPlayer(Songmodel songData) async {
     if (_hasNavigated) return;
     _hasNavigated = true;
+    AudioPlayerTransition.dragProgress.value = 0.0;
     try {
       await context.push(
         RouterPath.audioPlayerRoute,
@@ -88,15 +90,14 @@ class _MiniPlayerState extends State<MiniPlayer> {
             behavior: HitTestBehavior.opaque,
             onTap: () => _navigateToAudioPlayer(songData!),
             onVerticalDragUpdate: (details) {
-              if (details.primaryDelta != null && details.primaryDelta! < -4) {
+              if (details.primaryDelta != null && details.primaryDelta! < -6) {
                 _navigateToAudioPlayer(songData!);
               }
             },
             onVerticalDragEnd: (details) {
-              if ((details.primaryVelocity ?? 0) < 0) {
+              if ((details.primaryVelocity ?? 0) < -150) {
                 _navigateToAudioPlayer(songData!);
               }
-              _hasNavigated = false;
             },
             child: Container(
               height: 64,
@@ -137,16 +138,21 @@ class _MiniPlayerState extends State<MiniPlayer> {
                               ),
                             ],
                           ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: SizedBox(
-                              width: 48,
-                              height: 48,
-                              child: cacheImage(
-                                imageUrl: songData.thumbnail,
+                          child: Hero(
+                            tag: AudioPlayerTransition.posterHeroTag,
+                            flightShuttleBuilder:
+                                AudioPlayerTransition.posterFlightShuttle,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: SizedBox(
                                 width: 48,
                                 height: 48,
-                                islocal: songData.isLocal,
+                                child: cacheImage(
+                                  imageUrl: songData.thumbnail,
+                                  width: 48,
+                                  height: 48,
+                                  islocal: songData.isLocal,
+                                ),
                               ),
                             ),
                           ),
@@ -184,9 +190,7 @@ class _MiniPlayerState extends State<MiniPlayer> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (state is LoadingState ||
-                                context
-                                    .read<SongstreamBloc>()
-                                    .isSongLoading)
+                                context.read<SongstreamBloc>().isSongLoading)
                               Container(
                                 width: 20,
                                 height: 20,

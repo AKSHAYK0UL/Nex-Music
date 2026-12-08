@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter, TileMode;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:nex_music/presentation/audio_player/widget/audio_player_transition.dart';
 
 // Cached poster image with local-file and fallback support.
 class AudioPlayerPosterImage extends StatelessWidget {
@@ -80,11 +81,15 @@ class AudioPlayerPosterBackdrop extends StatelessWidget {
   // How much of the bottom of the sharp artwork fades out (0..1).
   final double fadeFraction;
 
+  // Optional key to crossfade artwork when the active song changes.
+  final Key? posterKey;
+
   const AudioPlayerPosterBackdrop({
     super.key,
     required this.imageBuilder,
     required this.artHeight,
     this.fadeFraction = 0.22,
+    this.posterKey,
   });
 
   @override
@@ -107,10 +112,14 @@ class AudioPlayerPosterBackdrop extends StatelessWidget {
                 ),
                 child: Transform.scale(
                   scale: 1.3,
-                  child: SizedBox(
-                    width: width,
-                    height: height,
-                    child: imageBuilder(width, height),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 350),
+                    child: SizedBox(
+                      key: posterKey,
+                      width: width,
+                      height: height,
+                      child: imageBuilder(width, height),
+                    ),
                   ),
                 ),
               ),
@@ -133,10 +142,19 @@ class AudioPlayerPosterBackdrop extends StatelessWidget {
                   ],
                   stops: [0.0, solidStop, 1.0],
                 ).createShader(rect),
-                child: SizedBox(
-                  width: width,
-                  height: artHeight,
-                  child: imageBuilder(width, artHeight),
+                child: Hero(
+                  tag: AudioPlayerTransition.posterHeroTag,
+                  flightShuttleBuilder:
+                      AudioPlayerTransition.posterFlightShuttle,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 300),
+                    child: SizedBox(
+                      key: posterKey,
+                      width: width,
+                      height: artHeight,
+                      child: imageBuilder(width, artHeight),
+                    ),
+                  ),
                 ),
               ),
             ),
