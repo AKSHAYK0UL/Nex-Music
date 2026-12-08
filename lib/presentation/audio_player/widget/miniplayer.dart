@@ -38,18 +38,24 @@ class _MiniPlayerState extends State<MiniPlayer> {
     super.initState();
   }
 
-  void _navigateToAudioPlayer(Songmodel songData) {
+  Future<void> _navigateToAudioPlayer(Songmodel songData) async {
     if (_hasNavigated) return;
     _hasNavigated = true;
-    context.push(
-      RouterPath.audioPlayerRoute,
-      extra: {
-        "songindex": context.read<SongstreamBloc>().getFirstSongPlayedIndex,
-        'songdata': songData,
-        'route': SongMiniPlayerRoute.miniPlayerRoute,
-        "quality": quality,
-      },
-    );
+    try {
+      await context.push(
+        RouterPath.audioPlayerRoute,
+        extra: {
+          "songindex": context.read<SongstreamBloc>().getFirstSongPlayedIndex,
+          'songdata': songData,
+          'route': SongMiniPlayerRoute.miniPlayerRoute,
+          "quality": quality,
+        },
+      );
+    } finally {
+      if (mounted) {
+        _hasNavigated = false;
+      }
+    }
   }
 
   @override

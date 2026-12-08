@@ -95,13 +95,12 @@ class _SwipeUpDetectorState extends State<_SwipeUpDetector> {
 
           final velocity =
               elapsedMs > 0 ? (effectiveUpward / elapsedMs) * 1000 : 0.0;
-          final isVertical = effectiveUpward > dx * 0.75;
+          final isVertical = effectiveUpward > dx * 1.2;
 
-          // Trigger on deliberate swipe, fast flick, or quick upward stroke
+          // Trigger only on a deliberate upward swipe or strong upward flick.
           if (isVertical &&
-              (effectiveUpward > 40 ||
-                  (effectiveUpward > 20 && velocity > 220) ||
-                  (effectiveUpward > 25 && elapsedMs < 350))) {
+              (effectiveUpward > 90 ||
+                  (effectiveUpward > 55 && velocity > 500))) {
             _trigger();
           }
         }
