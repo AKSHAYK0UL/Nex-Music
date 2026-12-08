@@ -213,7 +213,7 @@ class _StreamBuilderWidgetState extends State<StreamBuilderWidget> {
             progress: progress,
             buffered: buffered,
             total: total,
-            barHeight: 7,
+            barHeight: 6.5,
             thumbRadius: 6,
             thumbGlowRadius: 0,
             timeLabelLocation: TimeLabelLocation.below,

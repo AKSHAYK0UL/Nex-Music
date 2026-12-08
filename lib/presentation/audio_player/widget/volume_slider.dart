@@ -48,7 +48,7 @@ class VolumeSlider extends StatelessWidget {
               Expanded(
                 child: SliderTheme(
                   data: SliderTheme.of(context).copyWith(
-                    trackHeight: 6,
+                    trackHeight: 5,
                     thumbShape:
                         const RoundSliderThumbShape(enabledThumbRadius: 6),
                     overlayShape: SliderComponentShape.noOverlay,

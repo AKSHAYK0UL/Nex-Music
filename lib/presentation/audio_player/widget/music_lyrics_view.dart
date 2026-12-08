@@ -1078,6 +1078,8 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
 
   // Bottom Action Buttons (Player, Sync, Shuffle/Loop in one, Source)
   Widget _buildBottomActionButtons(BuildContext context) {
+    final bottomActionColor = Colors.white.withValues(alpha: 0.65);
+
     return Padding(
       padding: EdgeInsets.only(
         left: widget.screenWidth * 0.12,
@@ -1091,7 +1093,7 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
             onPressed: widget.onCloseLyrics,
             icon: Icon(
               CupertinoIcons.arrow_left_circle_fill,
-              color: Colors.red.withValues(alpha: 0.8),
+              color: bottomActionColor,
               size: 28.5,
             ),
           ),
@@ -1124,14 +1126,7 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
                           ? Icons.spatial_audio_off
                           : Icons.spatial_audio_off_outlined)
                       : Icons.spatial_audio_off_outlined,
-                  color: hasSync
-                      ? (isSyncOn
-                          ? Colors.red.withValues(alpha: 0.8)
-                          : Colors.red.withValues(alpha: 0.55))
-                      : Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.25),
+                  color: bottomActionColor,
                   size: 28.5,
                 ),
               );
@@ -1150,7 +1145,7 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
                   context.read<SongstreamBloc>().getLoopStatus
                       ? FontAwesomeIcons.repeat
                       : FontAwesomeIcons.shuffle,
-                  color: Colors.red.withValues(alpha: 0.8),
+                  color: bottomActionColor,
                   size: 23,
                 ),
               );
@@ -1185,8 +1180,7 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
                       Icon(
                         Icons.lyrics_outlined,
                         size: 14,
-                        color:
-                            Colors.red.withValues(alpha: isLoaded ? 0.85 : 0.4),
+                        color: bottomActionColor,
                       ),
                       const SizedBox(width: 5),
                       Text(
@@ -1198,8 +1192,7 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: Colors.red
-                              .withValues(alpha: isLoaded ? 0.85 : 0.4),
+                          color: bottomActionColor,
                           letterSpacing: 0.3,
                         ),
                       ),

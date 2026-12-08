@@ -11,7 +11,7 @@ import 'package:nex_music/enum/quality.dart';
 import 'package:nex_music/enum/song_miniplayer_route.dart';
 import 'package:nex_music/model/songmodel.dart';
 import 'package:nex_music/presentation/audio_player/widget/player.dart';
-import 'package:nex_music/presentation/audio_player/widget/streambuilder.dart';
+// import 'package:nex_music/presentation/audio_player/widget/streambuilder.dart';
 import 'package:nex_music/helper_function/general/thumbnail.dart';
 
 // ignore: must_be_immutable
@@ -143,12 +143,13 @@ class DesktopAudioPlayer extends StatelessWidget {
                                         buildOptionButton(context, () async {
                                           // await Share.share(
                                           //     "https://music.youtube.com/watch?v=${songData.vId}");
-                                           await SharePlus.instance.share(
-                        ShareParams(
-                          title: songData.songName,
-                          text:"https://music.youtube.com/watch?v=${songData.vId}",
-                        ),
-                      );
+                                          await SharePlus.instance.share(
+                                            ShareParams(
+                                              title: songData.songName,
+                                              text:
+                                                  "https://music.youtube.com/watch?v=${songData.vId}",
+                                            ),
+                                          );
                                         }, Icons.share, "Share", screenSize),
                                       ],
                                     ),
@@ -227,9 +228,9 @@ class DesktopAudioPlayer extends StatelessWidget {
           SizedBox(
             height: screenSize * 0.0600,
           ),
-          StreamBuilderWidget(
-            screenSize: screenSize,
-          ),
+          // StreamBuilderWidget(
+          //   screenSize: screenSize, screenWidth: null,
+          // ),
           SizedBox(
             height: screenSize * 0.0150,
           ),
