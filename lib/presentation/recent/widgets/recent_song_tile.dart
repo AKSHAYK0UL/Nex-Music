@@ -51,12 +51,7 @@ class _RecentSongTileState extends State<RecentSongTile> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final data = _dataBaseSingleton.getData;
-      setState(() {
-        quality = data.thumbnailQuality;
-      });
-    });
+    quality = _dataBaseSingleton.getData.thumbnailQuality;
   }
 
   Widget _buildSongOptionsMenu(BuildContext context, double screenHeight) {

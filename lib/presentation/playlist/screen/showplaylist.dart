@@ -119,11 +119,50 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
     );
   }
 
+  Widget _buildLibraryActionButton(BuildContext context) {
+    return BlocBuilder<SavedPlaylistsBloc, SavedPlaylistsState>(
+      builder: (context, state) {
+        var isSaved = false;
+        if (state is IsPlaylistSavedState &&
+            state.playlistId == widget.playlistData.playListId) {
+          isSaved = state.isSaved;
+        } else if (state is SavedPlaylistsDataState &&
+            state.lastPlaylistId == widget.playlistData.playListId) {
+          isSaved = state.lastIsSaved ?? false;
+        }
+
+        return _GlassIconButton(
+          icon: isSaved ? CupertinoIcons.delete : CupertinoIcons.add,
+          tooltip: isSaved ? 'Remove from library' : 'Add to library',
+          iconColor: isSaved ? Colors.red : Colors.white,
+          bubbleSize: 42,
+          onPressed: () {
+            if (isSaved) {
+              _showRemoveConfirmation(context);
+              return;
+            }
+
+            final savedModel = SavedPlaylistModel(
+              playListId: widget.playlistData.playListId,
+              playlistName: widget.playlistData.playlistName,
+              artistBasic: widget.playlistData.artistBasic,
+              thumbnail: widget.playlistData.thumbnail,
+              isAlbum: widget.isAlbum,
+            );
+            context.read<SavedPlaylistsBloc>().add(
+                  AddToSavedPlaylistsEvent(playlist: savedModel),
+                );
+            showSnackbar(context, 'Added to library');
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context);
     final expandedHeight = screenSize.height * 0.45;
-    final Color kPrimaryPink = const Color(0xFFFF2D55);
 
     // Calculate bottom padding for the mini-player
     // final currentState = context.watch<ss.SongstreamBloc>().state;
@@ -184,16 +223,14 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
                 stretch: true,
                 elevation: 0,
                 scrolledUnderElevation: 0,
-                systemOverlayStyle: SystemUiOverlayStyle.dark,
-                leading: GestureDetector(
-                  onTap: () => context.pop(),
-                  child: Container(
-                    color: Colors.transparent,
-                    child: Icon(
-                      CupertinoIcons.chevron_back,
-                      color: kPrimaryPink,
-                      size: 28,
-                    ),
+                systemOverlayStyle: SystemUiOverlayStyle.light,
+                leadingWidth: 50,
+                leading: Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: _GlassIconButton(
+                    icon: CupertinoIcons.chevron_back,
+                    tooltip: 'Back',
+                    onPressed: () => context.pop(),
                   ),
                 ),
 
@@ -201,35 +238,38 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
                 title: AnimatedOpacity(
                   duration: const Duration(milliseconds: 200),
                   opacity: _isCollapsed ? 1.0 : 0.0,
-                  child: Text(
-                    widget.playlistData.playlistName,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      widget.playlistData.playlistName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
                 centerTitle: true,
                 actions: [
-                  //  SHARE BUTTON
-                  IconButton(
-                    onPressed: () async {
-                      await SharePlus.instance.share(
-                        ShareParams(
-                          title: widget.playlistData.playlistName,
-                          text:
-                              "Check out this playlist: ${widget.playlistData.playlistName}\nhttps://music.youtube.com/playlist?list=${widget.playlistData.playListId}",
-                        ),
-                      );
-                    },
-                    icon: Icon(
-                      CupertinoIcons.share,
-                      color: kPrimaryPink,
-                      size: 24,
+                  Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: _GlassIconButton(
+                      icon: CupertinoIcons.share,
+                      tooltip: 'Share',
+                      onPressed: () async {
+                        await SharePlus.instance.share(
+                          ShareParams(
+                            title: widget.playlistData.playlistName,
+                            text:
+                                "Check out this playlist: ${widget.playlistData.playlistName}\nhttps://music.youtube.com/playlist?list=${widget.playlistData.playListId}",
+                          ),
+                        );
+                      },
                     ),
                   ),
-                  const SizedBox(width: 8),
                 ],
                 flexibleSpace: FlexibleSpaceBar(
                   stretchModes: const [
@@ -286,7 +326,7 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
                                 style: const TextStyle(
                                   fontFamily: 'System',
                                   color: Colors.white,
-                                  fontSize: 28,
+                                  fontSize: 24,
                                   fontWeight: FontWeight.bold,
                                   letterSpacing: 0.3,
                                 ),
@@ -318,270 +358,148 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
                               ),
                             ),
 
-                            // Control Row
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(15, 0, 15, 10),
+                              padding:
+                                  const EdgeInsets.fromLTRB(20, 16, 20, 16),
                               child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  // Left Side: Add & Info
-                                  Row(
-                                    children: [
-                                      BlocBuilder<SavedPlaylistsBloc,
-                                          SavedPlaylistsState>(
-                                        builder: (context, state) {
-                                          bool isSaved = false;
-                                          if (state is IsPlaylistSavedState &&
-                                              state.playlistId ==
-                                                  widget.playlistData
-                                                      .playListId) {
-                                            isSaved = state.isSaved;
-                                          } else if (state
-                                                  is SavedPlaylistsDataState &&
-                                              state.lastPlaylistId ==
-                                                  widget.playlistData
-                                                      .playListId) {
-                                            isSaved =
-                                                state.lastIsSaved ?? false;
-                                          }
-                                          return GestureDetector(
-                                            onTap: () {
-                                              if (isSaved) {
-                                                _showRemoveConfirmation(
-                                                    context);
-                                              } else {
-                                                final savedModel =
-                                                    SavedPlaylistModel(
-                                                  playListId: widget
-                                                      .playlistData.playListId,
-                                                  playlistName: widget
-                                                      .playlistData
-                                                      .playlistName,
-                                                  artistBasic: widget
-                                                      .playlistData.artistBasic,
-                                                  thumbnail: widget
-                                                      .playlistData.thumbnail,
-                                                  isAlbum: widget.isAlbum,
-                                                );
-                                                context
-                                                    .read<SavedPlaylistsBloc>()
-                                                    .add(
-                                                      AddToSavedPlaylistsEvent(
-                                                          playlist: savedModel),
-                                                    );
-                                                showSnackbar(context,
-                                                    "Added to library");
+                                  _buildLibraryActionButton(context),
+                                  const SizedBox(width: 18),
+                                  Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(30),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.2),
+                                          blurRadius: 14,
+                                          offset: const Offset(0, 5),
+                                        ),
+                                      ],
+                                    ),
+                                    child: TextButton.icon(
+                                      onPressed: () async {
+                                        if (songs.isEmpty) return;
+                                        context.read<ss.SongstreamBloc>().add(
+                                              ss.PlaySongFromPlaylistEvent(
+                                                songData: songs.first,
+                                                songIndex: 0,
+                                                playlistSongs: songs,
+                                              ),
+                                            );
+
+                                        if (songs.length < totalSongs) {
+                                          final repository = context
+                                              .read<PlaylistBloc>()
+                                              .repository;
+                                          var fetchIndex = songs.length;
+                                          final allSongs =
+                                              List<Songmodel>.from(songs);
+                                          while (fetchIndex < totalSongs) {
+                                            try {
+                                              final data =
+                                                  await repository.getPlayList(
+                                                widget.playlistData.playListId,
+                                                fetchIndex,
+                                                isAlbum: widget.isAlbum,
+                                              );
+                                              if (data.playlistSongs.isEmpty) {
+                                                break;
                                               }
-                                            },
-                                            child: Container(
-                                              padding: const EdgeInsets.all(8),
-                                              decoration: BoxDecoration(
-                                                color: isSaved
-                                                    ? Colors.red
-                                                        .withValues(alpha: 0.2)
-                                                    : Colors.white
-                                                        .withValues(alpha: 0.2),
-                                                shape: BoxShape.circle,
-                                              ),
-                                              child: Icon(
-                                                isSaved
-                                                    ? CupertinoIcons.delete
-                                                    : CupertinoIcons.add,
-                                                color: isSaved
-                                                    ? Colors.red
-                                                    : Colors.white,
-                                                size: 24,
-                                              ),
+                                              allSongs
+                                                  .addAll(data.playlistSongs);
+                                              fetchIndex +=
+                                                  data.playlistSongs.length;
+                                            } catch (_) {
+                                              break;
+                                            }
+                                          }
+
+                                          if (context.mounted) {
+                                            context
+                                                .read<ss.SongstreamBloc>()
+                                                .add(
+                                                  ss.UpdatePlaylistSongsEvent(
+                                                      updatedPlaylist:
+                                                          allSongs),
+                                                );
+                                          }
+                                        }
+                                      },
+                                      icon: const Icon(
+                                        CupertinoIcons.play_fill,
+                                        size: 19,
+                                      ),
+                                      label: const Text(
+                                        'Play',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: Colors.black,
+                                        backgroundColor: Colors.white,
+                                        minimumSize: const Size(120, 44),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 30),
+                                        shape: const StadiumBorder(),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 18),
+                                  _GlassIconButton(
+                                    icon: CupertinoIcons.shuffle,
+                                    tooltip: 'Shuffle',
+                                    bubbleSize: 42,
+                                    onPressed: () async {
+                                      if (songs.isEmpty) return;
+                                      final shuffled =
+                                          List<Songmodel>.from(songs)
+                                            ..shuffle();
+                                      context.read<ss.SongstreamBloc>().add(
+                                            ss.PlaySongFromPlaylistEvent(
+                                              songData: shuffled.first,
+                                              songIndex: 0,
+                                              playlistSongs: shuffled,
                                             ),
                                           );
-                                        },
-                                      ),
-                                      const SizedBox(width: 16),
-                                      // --- INFO BUTTON ---
-                                      // GestureDetector(
-                                      //   onTap: () => _showSongInfoDialog(
-                                      //     context,
-                                      //     songs,
-                                      //     totalSongs,
-                                      //   ),
-                                      //   child: Container(
-                                      //     padding: const EdgeInsets.all(8),
-                                      //     decoration: BoxDecoration(
-                                      //       color: Colors.white
-                                      //           .withValues(alpha: 0.2),
-                                      //       shape: BoxShape.circle,
-                                      //     ),
-                                      //     child: const Icon(
-                                      //       CupertinoIcons.info,
-                                      //       color: Colors.white,
-                                      //       size: 24,
-                                      //     ),
-                                      //   ),
-                                      // ),
-                                    ],
-                                  ),
+                                      showSnackbar(context, 'Shuffling...');
 
-                                  // Right Side: Shuffle & Play
-                                  Row(
-                                    children: [
-                                      // Shuffle Button
-                                      GestureDetector(
-                                        onTap: () async {
-                                          if (songs.isNotEmpty) {
-                                            final shuffled =
-                                                List<Songmodel>.from(songs)
-                                                  ..shuffle();
-                                            context
-                                                .read<ss.SongstreamBloc>()
-                                                .add(ss
-                                                    .PlaySongFromPlaylistEvent(
-                                                  songData: shuffled.first,
-                                                  songIndex: 0,
-                                                  playlistSongs: shuffled,
-                                                ));
-                                            showSnackbar(
-                                                context, "Shuffling...");
-
-                                            // Auto load rest of playlist for playback
-                                            if (songs.length < totalSongs) {
-                                              final repo = context
-                                                  .read<PlaylistBloc>()
-                                                  .repository;
-                                              int fetchIndex = songs.length;
-                                              List<Songmodel> allSongs =
-                                                  List.from(songs);
-                                              while (fetchIndex < totalSongs) {
-                                                try {
-                                                  final data =
-                                                      await repo.getPlayList(
-                                                          widget.playlistData
-                                                              .playListId,
-                                                          fetchIndex,
-                                                          isAlbum:
-                                                              widget.isAlbum);
-                                                  if (data
-                                                      .playlistSongs.isEmpty) {
-                                                    break;
-                                                  }
-                                                  allSongs.addAll(
-                                                      data.playlistSongs);
-                                                  fetchIndex +=
-                                                      data.playlistSongs.length;
-                                                } catch (e) {
-                                                  break;
-                                                }
-                                              }
-                                              if (context.mounted) {
-                                                final finalShuffled =
-                                                    List<Songmodel>.from(
-                                                        allSongs)
-                                                      ..shuffle();
-                                                context
-                                                    .read<ss.SongstreamBloc>()
-                                                    .add(ss
-                                                        .UpdatePlaylistSongsEvent(
-                                                            updatedPlaylist:
-                                                                finalShuffled));
-                                              }
-                                            }
+                                      if (songs.length < totalSongs) {
+                                        final repository = context
+                                            .read<PlaylistBloc>()
+                                            .repository;
+                                        var fetchIndex = songs.length;
+                                        final allSongs =
+                                            List<Songmodel>.from(songs);
+                                        while (fetchIndex < totalSongs) {
+                                          try {
+                                            final data =
+                                                await repository.getPlayList(
+                                              widget.playlistData.playListId,
+                                              fetchIndex,
+                                              isAlbum: widget.isAlbum,
+                                            );
+                                            if (data.playlistSongs.isEmpty)
+                                              break;
+                                            allSongs.addAll(data.playlistSongs);
+                                            fetchIndex +=
+                                                data.playlistSongs.length;
+                                          } catch (_) {
+                                            break;
                                           }
-                                        },
-                                        child: Container(
-                                          height: 50,
-                                          width: 50,
-                                          decoration: BoxDecoration(
-                                            color: Colors.white
-                                                .withValues(alpha: 0.2),
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: const Icon(
-                                            CupertinoIcons.shuffle,
-                                            color: Colors.white,
-                                            size: 22,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 16),
-                                      // Play Button
-                                      GestureDetector(
-                                        onTap: () async {
-                                          if (songs.isNotEmpty) {
-                                            context
-                                                .read<ss.SongstreamBloc>()
-                                                .add(ss
-                                                    .PlaySongFromPlaylistEvent(
-                                                  songData: songs.first,
-                                                  songIndex: 0,
-                                                  playlistSongs: songs,
-                                                ));
-
-                                            // Auto load rest of playlist for playback
-                                            if (songs.length < totalSongs) {
-                                              final repo = context
-                                                  .read<PlaylistBloc>()
-                                                  .repository;
-                                              int fetchIndex = songs.length;
-                                              List<Songmodel> allSongs =
-                                                  List.from(songs);
-                                              while (fetchIndex < totalSongs) {
-                                                try {
-                                                  final data =
-                                                      await repo.getPlayList(
-                                                          widget.playlistData
-                                                              .playListId,
-                                                          fetchIndex,
-                                                          isAlbum:
-                                                              widget.isAlbum);
-                                                  if (data
-                                                      .playlistSongs.isEmpty) {
-                                                    break;
-                                                  }
-                                                  allSongs.addAll(
-                                                      data.playlistSongs);
-                                                  fetchIndex +=
-                                                      data.playlistSongs.length;
-                                                } catch (e) {
-                                                  break;
-                                                }
-                                              }
-                                              if (context.mounted) {
-                                                context
-                                                    .read<ss.SongstreamBloc>()
-                                                    .add(ss
-                                                        .UpdatePlaylistSongsEvent(
-                                                            updatedPlaylist:
-                                                                allSongs));
-                                              }
-                                            }
-                                          }
-                                        },
-                                        child: Container(
-                                          height: 56,
-                                          width: 56,
-                                          decoration: BoxDecoration(
-                                            color: kPrimaryPink,
-                                            shape: BoxShape.circle,
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: kPrimaryPink.withValues(
-                                                    alpha: 0.4),
-                                                blurRadius: 15,
-                                                offset: const Offset(0, 5),
-                                              )
-                                            ],
-                                          ),
-                                          child: const Padding(
-                                            padding: EdgeInsets.only(left: 4.0),
-                                            child: Icon(
-                                              CupertinoIcons.play_fill,
-                                              color: Colors.white,
-                                              size: 30,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                        }
+                                        if (context.mounted) {
+                                          allSongs.shuffle();
+                                          context.read<ss.SongstreamBloc>().add(
+                                                ss.UpdatePlaylistSongsEvent(
+                                                    updatedPlaylist: allSongs),
+                                              );
+                                        }
+                                      }
+                                    },
                                   ),
                                 ],
                               ),
@@ -884,4 +802,50 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
 //       },
 //     );
 //   }
+}
+
+class _GlassIconButton extends StatelessWidget {
+  static const double _iconSize = 18;
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final Color iconColor;
+  final double bubbleSize;
+
+  const _GlassIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.iconColor = Colors.white,
+    this.bubbleSize = 38,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        onTap: onPressed,
+        child: ClipOval(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+            child: Container(
+              width: bubbleSize,
+              height: bubbleSize,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.14),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.32),
+                  width: 0.8,
+                ),
+              ),
+              child: Icon(icon, color: iconColor, size: _iconSize),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

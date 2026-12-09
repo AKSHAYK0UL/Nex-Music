@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -11,14 +10,23 @@ import 'package:nex_music/enum/tab_route.dart';
 import 'package:nex_music/model/songmodel.dart';
 import 'package:nex_music/presentation/recent/widgets/recent_song_tile.dart';
 
-class UpcomingSongsBottomSheet extends StatelessWidget {
+class UpcomingSongsBottomSheet extends StatefulWidget {
   const UpcomingSongsBottomSheet({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    // Trigger the event to load upcoming songs
-    context.read<UpnextBloc>().add(LoadUpcomingSongsEvent());
+  State<UpcomingSongsBottomSheet> createState() =>
+      _UpcomingSongsBottomSheetState();
+}
 
+class _UpcomingSongsBottomSheetState extends State<UpcomingSongsBottomSheet> {
+  @override
+  void initState() {
+    super.initState();
+    context.read<UpnextBloc>().add(LoadUpcomingSongsEvent());
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return BlocBuilder<UpnextBloc, UpnextState>(
       builder: (context, state) {
         List<Songmodel> allPlaylistSongs = [];
@@ -51,7 +59,7 @@ class UpcomingSongsBottomSheet extends StatelessWidget {
             decoration: BoxDecoration(
               color: isDark
                   ? theme.cardColor
-                  : Colors.white.withValues(alpha: 0.85),
+                  : Colors.white.withValues(alpha: 0.96),
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(22)),
               border: Border(
@@ -90,19 +98,11 @@ class UpcomingSongsBottomSheet extends StatelessWidget {
           ),
         );
 
-        if (!isDark) {
-          return ClipRRect(
+        return RepaintBoundary(
+          child: ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-              child: content,
-            ),
-          );
-        }
-
-        return ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          child: content,
+            child: content,
+          ),
         );
       },
     );
@@ -166,6 +166,7 @@ class UpcomingSongsBottomSheet extends StatelessWidget {
       return Flexible(
         child: ListView.builder(
           padding: EdgeInsets.zero,
+          cacheExtent: 400,
           itemCount: allPlaylistSongs.length + extraItemCount,
           physics: const BouncingScrollPhysics(),
           itemBuilder: (context, index) {
@@ -193,27 +194,29 @@ class UpcomingSongsBottomSheet extends StatelessWidget {
               showDelete: !isCurrent,
             );
 
-            if (isCurrent) return tile;
+            if (isCurrent) return RepaintBoundary(child: tile);
 
-            return Dismissible(
-              key: ValueKey('upnext_dismiss_${songData.vId}_$index'),
-              direction: DismissDirection.endToStart,
-              background: Container(
-                alignment: Alignment.centerRight,
-                padding: const EdgeInsets.only(right: 20),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF3B30).withValues(alpha: 0.8),
-                  borderRadius: BorderRadius.circular(10),
+            return RepaintBoundary(
+              child: Dismissible(
+                key: ValueKey('upnext_dismiss_${songData.vId}_$index'),
+                direction: DismissDirection.endToStart,
+                background: Container(
+                  alignment: Alignment.centerRight,
+                  padding: const EdgeInsets.only(right: 20),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF3B30).withValues(alpha: 0.8),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(CupertinoIcons.trash, color: Colors.white),
                 ),
-                child: const Icon(CupertinoIcons.trash, color: Colors.white),
+                onDismissed: (_) {
+                  context.read<SongstreamBloc>().add(
+                        RemoveFromPlaylistEvent(videoId: songData.vId),
+                      );
+                  showSnackbar(context, "Removed from queue");
+                },
+                child: tile,
               ),
-              onDismissed: (_) {
-                context.read<SongstreamBloc>().add(
-                      RemoveFromPlaylistEvent(videoId: songData.vId),
-                    );
-                showSnackbar(context, "Removed from queue");
-              },
-              child: tile,
             );
           },
         ),

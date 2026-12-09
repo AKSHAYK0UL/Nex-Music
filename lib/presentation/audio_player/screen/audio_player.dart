@@ -1130,24 +1130,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (context) {
-        return GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: Container(
-            width: double.infinity,
-            height: double.infinity,
-            color: Colors.transparent,
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: GestureDetector(
-                onTap:
-                    () {}, // Prevent tap from closing when tapping on the sheet
-                child: const UpcomingSongsBottomSheet(),
-              ),
-            ),
-          ),
-        );
-      },
+      builder: (context) => const UpcomingSongsBottomSheet(),
     ).whenComplete(() {
       _isUpcomingSheetOpen = false;
     });
