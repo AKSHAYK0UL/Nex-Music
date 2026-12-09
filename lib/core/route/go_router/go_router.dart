@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -65,6 +63,7 @@ class AppRouter {
     return GoRouter(
       initialLocation: RouterPath.homeRoute,
       navigatorKey: rootNavigatorKey,
+      observers: [AudioPlayerNavigatorObserver()],
       routes: <RouteBase>[
         // Shell route with bottom navigation
         StatefulShellRoute.indexedStack(
@@ -273,84 +272,13 @@ class AppRouter {
             ),
           ],
         ),
-        // Full screen routes (without bottom navigation)
+        // Fallback route (normal navigation uses AudioPlayerSheetController)
         GoRoute(
           path: RouterPath.audioPlayerRoute,
           name: RouterName.audioPlayerName,
-          pageBuilder: (context, state) {
+          builder: (context, state) {
             final extra = state.extra as Map<String, dynamic>?;
-
-            return CustomTransitionPage(
-              opaque: false,
-              key: state.pageKey,
-              transitionDuration: const Duration(milliseconds: 240),
-              reverseTransitionDuration: const Duration(milliseconds: 220),
-              child: Builder(
-                builder: (context) {
-                  return AudioPlayerScreen(routeData: extra!);
-                },
-              ),
-              transitionsBuilder:
-                  (context, animation, secondaryAnimation, child) {
-                const appleCurve = Cubic(0.16, 1.0, 0.3, 1.0);
-                final curved = CurvedAnimation(
-                  parent: animation,
-                  curve: appleCurve,
-                  reverseCurve: Curves.easeOutCubic,
-                );
-                final fadeCurve = CurvedAnimation(
-                  parent: animation,
-                  curve: const Interval(0.0, 0.7, curve: Curves.easeOut),
-                  reverseCurve: const Interval(0.0, 1.0, curve: Curves.easeOut),
-                );
-
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    IgnorePointer(
-                      child: ValueListenableBuilder<double>(
-                        valueListenable: AudioPlayerTransition.dragProgress,
-                        builder: (context, drag, blurChild) {
-                          return AnimatedBuilder(
-                            animation: curved,
-                            builder: (context, innerChild) {
-                              final opacity =
-                                  (curved.value * (1.0 - drag)).clamp(0.0, 1.0);
-                              return Opacity(
-                                opacity: opacity,
-                                child: innerChild,
-                              );
-                            },
-                            child: blurChild,
-                          );
-                        },
-                        child: RepaintBoundary(
-                          child: ClipRect(
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                              child: ColoredBox(
-                                color: Colors.black.withValues(alpha: 0.28),
-                                child: const SizedBox.expand(),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    FadeTransition(
-                      opacity: fadeCurve,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0.0, 0.04),
-                          end: Offset.zero,
-                        ).animate(curved),
-                        child: child,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            );
+            return AudioPlayerScreen(routeData: extra!);
           },
         ),
 

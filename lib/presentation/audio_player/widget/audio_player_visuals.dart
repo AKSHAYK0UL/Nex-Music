@@ -130,22 +130,27 @@ class AudioPlayerPosterBackdrop extends StatelessWidget {
               left: 0,
               right: 0,
               height: artHeight,
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (rect) => LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: const [
-                    Colors.black,
-                    Colors.black,
-                    Colors.transparent,
-                  ],
-                  stops: [0.0, solidStop, 1.0],
-                ).createShader(rect),
-                child: Hero(
-                  tag: AudioPlayerTransition.posterHeroTag,
-                  flightShuttleBuilder:
-                      AudioPlayerTransition.posterFlightShuttle,
+              child: ValueListenableBuilder<bool>(
+                valueListenable:
+                    AudioPlayerSheetController.instance.showSharpPosterInBody,
+                builder: (context, showSharp, child) {
+                  return Opacity(
+                    opacity: showSharp ? 1.0 : 0.0,
+                    child: child,
+                  );
+                },
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (rect) => LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: const [
+                      Colors.black,
+                      Colors.black,
+                      Colors.transparent,
+                    ],
+                    stops: [0.0, solidStop, 1.0],
+                  ).createShader(rect),
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 300),
                     child: SizedBox(

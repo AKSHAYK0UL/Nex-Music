@@ -55,6 +55,7 @@ class _SwipeUpDetectorState extends State<_SwipeUpDetector> {
   DateTime? _lastTriggerTime;
 
   void _trigger() {
+    if (!mounted) return;
     final now = DateTime.now();
     if (_lastTriggerTime != null &&
         now.difference(_lastTriggerTime!).inMilliseconds < 450) {
@@ -98,10 +99,12 @@ class _SwipeUpDetectorState extends State<_SwipeUpDetector> {
               elapsedMs > 0 ? (effectiveUpward / elapsedMs) * 1000 : 0.0;
           final isVertical = effectiveUpward > dx * 1.2;
 
-          // Trigger only on a deliberate upward swipe or strong upward flick.
-          if (isVertical &&
-              (effectiveUpward > 90 ||
-                  (effectiveUpward > 55 && velocity > 500))) {
+          // Trigger only on a deliberate upward swipe or strong upward flick
+          // when the sheet is open.
+          if (AudioPlayerSheetController.instance.isSettledOpen &&
+              isVertical &&
+              (effectiveUpward > 75 ||
+                  (effectiveUpward > 50 && velocity > 420))) {
             _trigger();
           }
         }
@@ -129,31 +132,22 @@ class AudioPlayerScreen extends StatefulWidget {
 }
 
 class _AudioPlayerScreenState extends State<AudioPlayerScreen>
-    with TickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   //  Add a GlobalKey to track the position of the menu button
   final GlobalKey _menuButtonKey = GlobalKey();
   final ValueNotifier<bool> _isLyricsView = ValueNotifier<bool>(false);
-  final ValueNotifier<double> _dragOffsetY = ValueNotifier<double>(0.0);
   bool _isUpcomingSheetOpen = false;
-  bool _isPopping = false;
   late final AnimationController _lyricsAnimController;
   late final Animation<Offset> _lyricsSlideAnimation;
-  late final AnimationController _dragResetController;
-  Animation<double>? _dragResetAnim;
 
   static const double _viewBadgeBottomOffset = 0;
 
   @override
   void initState() {
-    AudioPlayerTransition.dragProgress.value = 0.0;
     _lyricsAnimController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 280),
       reverseDuration: const Duration(milliseconds: 230),
-    );
-    _dragResetController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 150),
     );
     _lyricsSlideAnimation = Tween<Offset>(
       begin: const Offset(0.0, 1.0),
@@ -166,8 +160,11 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       ),
     );
 
+    AudioPlayerSheetController.instance.onBackOverride = _handleBackOverride;
+
     context.read<UserPlaylistBloc>().add(GetUserPlaylistsEvent());
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       Songmodel songData = widget.routeData["songdata"] as Songmodel;
       context.read<FavoritesBloc>().add(IsFavoritesEvent(vId: songData.vId));
 
@@ -181,34 +178,37 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     super.initState();
   }
 
+  bool _handleBackOverride() {
+    if (_lyricsAnimController.isAnimating) return true;
+    if (_isLyricsView.value || _lyricsAnimController.value > 0) {
+      _closeLyrics();
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  void didUpdateWidget(covariant AudioPlayerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldSong = oldWidget.routeData['songdata'] as Songmodel?;
+    final newSong = widget.routeData['songdata'] as Songmodel?;
+    if (oldSong?.vId != newSong?.vId && newSong != null) {
+      context.read<FavoritesBloc>().add(IsFavoritesEvent(vId: newSong.vId));
+      if (_isLyricsView.value || _lyricsAnimController.value > 0) {
+        _closeLyrics();
+      }
+    }
+  }
+
   @override
   void dispose() {
-    _dragResetController.dispose();
-    _dragOffsetY.dispose();
+    if (AudioPlayerSheetController.instance.onBackOverride ==
+        _handleBackOverride) {
+      AudioPlayerSheetController.instance.onBackOverride = null;
+    }
     _lyricsAnimController.dispose();
     _isLyricsView.dispose();
     super.dispose();
-  }
-
-  void _resetDragPosition(double screenHeight) {
-    final startOffset = _dragOffsetY.value;
-    if (startOffset <= 0) {
-      AudioPlayerTransition.dragProgress.value = 0.0;
-      return;
-    }
-    _dragResetController.stop();
-    _dragResetAnim = Tween<double>(begin: startOffset, end: 0.0).animate(
-      CurvedAnimation(
-        parent: _dragResetController,
-        curve: Curves.easeOutCubic,
-      ),
-    )..addListener(() {
-        final v = _dragResetAnim?.value ?? 0.0;
-        _dragOffsetY.value = v;
-        AudioPlayerTransition.dragProgress.value =
-            (v / (screenHeight * 0.45)).clamp(0.0, 1.0);
-      });
-    _dragResetController.forward(from: 0.0);
   }
 
   void _openLyrics() {
@@ -271,7 +271,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     }
 
     showModalBottomSheet(
-      useRootNavigator: true,
+      useRootNavigator: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -376,7 +376,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
           _closeLyrics();
           return;
         }
-        context.pop();
+        AudioPlayerSheetController.instance.closePlayer();
       },
       child: ValueListenableBuilder<bool>(
         valueListenable: _isLyricsView,
@@ -437,654 +437,614 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
             body: ValueListenableBuilder<bool>(
               valueListenable: _isLyricsView,
               builder: (context, isLyrics, child) {
+                final dragTravel = math.max(1.0, screenSize - 120.0);
                 return GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   onVerticalDragStart: isLyrics
                       ? null
-                      : (_) {
-                          _dragResetController.stop();
-                        },
+                      : (details) => AudioPlayerSheetController.instance
+                          .startDrag(details, dragTravel),
                   onVerticalDragUpdate: isLyrics
                       ? null
-                      : (details) {
-                          final next = (_dragOffsetY.value + details.delta.dy)
-                              .clamp(0.0, screenSize);
-                          _dragOffsetY.value = next;
-                          AudioPlayerTransition.dragProgress.value =
-                              (next / (screenSize * 0.45)).clamp(0.0, 1.0);
-                        },
+                      : AudioPlayerSheetController.instance.updateDrag,
                   onVerticalDragEnd: isLyrics
                       ? null
-                      : (details) {
-                          final velocity = details.primaryVelocity ?? 0.0;
-                          if (!_isPopping &&
-                              (_dragOffsetY.value > 95 || velocity > 500)) {
-                            _isPopping = true;
-                            context.pop();
-                          } else {
-                            _resetDragPosition(screenSize);
-                          }
-                        },
-                  onVerticalDragCancel:
-                      isLyrics ? null : () => _resetDragPosition(screenSize),
+                      : AudioPlayerSheetController.instance.endDrag,
                   child: child!,
                 );
               },
-              child: ValueListenableBuilder<double>(
-                valueListenable: _dragOffsetY,
-                builder: (context, dy, playerBody) {
-                  final progress = (dy / (screenSize * 0.45)).clamp(0.0, 1.0);
-                  final scale = 1.0 - 0.04 * progress;
-                  final radius = 28.0 * progress;
-                  return Transform.translate(
-                    offset: Offset(0, dy),
-                    child: Transform.scale(
-                      scale: scale,
-                      alignment: Alignment.topCenter,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(radius),
-                        child: playerBody,
-                      ),
-                    ),
-                  );
-                },
-                child: SizedBox.expand(
-                  child: ColoredBox(
-                    color: theme.scaffoldBackgroundColor,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        BlocBuilder<SongstreamBloc, SongstreamState>(
-                          buildWhen: songChanged,
-                          builder: (context, state) {
-                            final currentSongData = songFrom(state, songData);
-                            final quality = HiveDataBaseSingleton
-                                .instance.getData.thumbnailQuality;
-                            final highResUrl = currentSongData.isLocal
-                                ? currentSongData.thumbnail
-                                : getHighResThumbnail(
-                                    currentSongData.thumbnail,
-                                    videoId: currentSongData.vId,
-                                    quality: quality,
-                                  );
+              child: SizedBox.expand(
+                child: ColoredBox(
+                  color: theme.scaffoldBackgroundColor,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      BlocBuilder<SongstreamBloc, SongstreamState>(
+                        buildWhen: songChanged,
+                        builder: (context, state) {
+                          final currentSongData = songFrom(state, songData);
+                          final quality = HiveDataBaseSingleton
+                              .instance.getData.thumbnailQuality;
+                          final highResUrl = currentSongData.isLocal
+                              ? currentSongData.thumbnail
+                              : getHighResThumbnail(
+                                  currentSongData.thumbnail,
+                                  videoId: currentSongData.vId,
+                                  quality: quality,
+                                );
 
-                            return SizedBox.expand(
-                              child: AudioPlayerPosterBackdrop(
-                                artHeight: artHeight,
-                                posterKey: ValueKey(currentSongData.vId),
-                                imageBuilder: (w, h) => AudioPlayerPosterImage(
-                                  imageUrl: highResUrl,
-                                  fallbackUrl: currentSongData.thumbnail,
-                                  width: w,
-                                  height: h,
-                                  isLocal: currentSongData.isLocal,
-                                ),
+                          return SizedBox.expand(
+                            child: AudioPlayerPosterBackdrop(
+                              artHeight: artHeight,
+                              posterKey: ValueKey(currentSongData.vId),
+                              imageBuilder: (w, h) => AudioPlayerPosterImage(
+                                imageUrl: highResUrl,
+                                fallbackUrl: currentSongData.thumbnail,
+                                width: w,
+                                height: h,
+                                isLocal: currentSongData.isLocal,
                               ),
-                            );
-                          },
-                        ),
+                            ),
+                          );
+                        },
+                      ),
 
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: 140,
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.black.withValues(alpha: 0.30),
-                                    Colors.transparent,
-                                  ],
-                                ),
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: 140,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.black.withValues(alpha: 0.30),
+                                  Colors.transparent,
+                                ],
                               ),
                             ),
                           ),
                         ),
+                      ),
 
-                        // FROSTED GLASS BEHIND THE CONTROLS
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: AudioPlayerFrostedBottomOverlay(
-                            height: screenSize * 0.50,
-                          ),
+                      // FROSTED GLASS BEHIND THE CONTROLS
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: AudioPlayerFrostedBottomOverlay(
+                          height: screenSize * 0.50,
                         ),
+                      ),
 
-                        Theme(
-                          data: foregroundTheme,
-                          child: SafeArea(
-                            child: _SwipeUpDetector(
-                              onSwipeUp: () =>
-                                  _showUpcomingSongsBottomSheet(context),
-                              child: Column(
-                                children: [
-                                  // SizedBox(height: screenSize * 0.01),
-                                  //  Top Grab Handle
-                                  Center(
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () => context.pop(),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 6.0, horizontal: 20.0),
-                                        child: Container(
-                                          width: 40,
-                                          height: 5,
-                                          decoration: BoxDecoration(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface
-                                                .withValues(alpha: 0.3),
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
+                      Theme(
+                        data: foregroundTheme,
+                        child: SafeArea(
+                          child: _SwipeUpDetector(
+                            onSwipeUp: () =>
+                                _showUpcomingSongsBottomSheet(context),
+                            child: Column(
+                              children: [
+                                // SizedBox(height: screenSize * 0.01),
+                                //  Top Grab Handle
+                                Center(
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => AudioPlayerSheetController
+                                        .instance
+                                        .closePlayer(),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 6.0, horizontal: 20.0),
+                                      child: Container(
+                                        width: 40,
+                                        height: 5,
+                                        decoration: BoxDecoration(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurface
+                                              .withValues(alpha: 0.3),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
                                         ),
                                       ),
                                     ),
                                   ),
+                                ),
 
-                                  const Spacer(),
+                                const Spacer(),
 
-                                  //  Title, Artist & Like Button
-                                  Padding(
-                                    padding: EdgeInsets.only(
-                                        left: screenWidth * 0.075,
-                                        right: screenWidth * 0.04),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.center,
-                                      children: [
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              BlocBuilder<SongstreamBloc,
-                                                  SongstreamState>(
-                                                buildWhen: songChanged,
-                                                builder: (context, state) {
-                                                  final currentSongData =
-                                                      songFrom(state, songData);
-                                                  return animatedText(
+                                //  Title, Artist & Like Button
+                                Padding(
+                                  padding: EdgeInsets.only(
+                                      left: screenWidth * 0.075,
+                                      right: screenWidth * 0.04),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            BlocBuilder<SongstreamBloc,
+                                                SongstreamState>(
+                                              buildWhen: songChanged,
+                                              builder: (context, state) {
+                                                final currentSongData =
+                                                    songFrom(state, songData);
+                                                return animatedText(
+                                                  text:
+                                                      currentSongData.songName,
+                                                  style: TextStyle(
+                                                    fontFamily: 'Serif',
+                                                    fontSize: 22,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .onSurface,
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                            // Title -> artist
+                                            SizedBox(height: sp(3)),
+                                            BlocBuilder<SongstreamBloc,
+                                                SongstreamState>(
+                                              buildWhen: songChanged,
+                                              builder: (context, state) {
+                                                final currentSongData =
+                                                    songFrom(state, songData);
+                                                return GestureDetector(
+                                                  onTap: () {
+                                                    navigateToArtistOrShowSheet(
+                                                      context: context,
+                                                      songData: currentSongData,
+                                                    );
+                                                  },
+                                                  child: animatedText(
                                                     text: currentSongData
-                                                        .songName,
+                                                        .artist.name,
                                                     style: TextStyle(
-                                                      fontFamily: 'Serif',
-                                                      fontSize: 22,
-                                                      fontWeight:
-                                                          FontWeight.bold,
+                                                      fontSize: 19,
                                                       color: Theme.of(context)
                                                           .colorScheme
-                                                          .onSurface,
+                                                          .onSurface
+                                                          .withValues(
+                                                              alpha: 0.6),
+                                                      fontWeight:
+                                                          FontWeight.w400,
                                                     ),
-                                                  );
-                                                },
-                                              ),
-                                              // Title -> artist
-                                              SizedBox(height: sp(3)),
-                                              BlocBuilder<SongstreamBloc,
-                                                  SongstreamState>(
-                                                buildWhen: songChanged,
-                                                builder: (context, state) {
-                                                  final currentSongData =
-                                                      songFrom(state, songData);
-                                                  return GestureDetector(
-                                                    onTap: () {
-                                                      navigateToArtistOrShowSheet(
-                                                        context: context,
-                                                        songData:
-                                                            currentSongData,
-                                                      );
-                                                    },
-                                                    child: animatedText(
-                                                      text: currentSongData
-                                                          .artist.name,
-                                                      style: TextStyle(
-                                                        fontSize: 19,
-                                                        color: Theme.of(context)
-                                                            .colorScheme
-                                                            .onSurface
-                                                            .withValues(
-                                                                alpha: 0.6),
-                                                        fontWeight:
-                                                            FontWeight.w400,
-                                                      ),
-                                                    ),
-                                                  );
-                                                },
-                                              ),
-                                            ],
-                                          ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ],
                                         ),
-                                        BlocBuilder<SongstreamBloc,
+                                      ),
+                                      BlocBuilder<SongstreamBloc,
+                                          SongstreamState>(
+                                        buildWhen: (previous, current) =>
+                                            previous != current,
+                                        builder: (context, songState) {
+                                          final currentSongData =
+                                              songFrom(songState, songData);
+                                          return BlocBuilder<FavoritesBloc,
+                                              FavoritesState>(
+                                            buildWhen: (previous, current) {
+                                              // Rebuild when song changes or favorite state changes
+                                              if (previous
+                                                      is IsFavoritesState &&
+                                                  current is IsFavoritesState) {
+                                                return previous.vId !=
+                                                        current.vId ||
+                                                    previous.isFavorites !=
+                                                        current.isFavorites;
+                                              }
+                                              return previous != current;
+                                            },
+                                            builder: (context, favState) {
+                                              bool isFavorite = false;
+                                              if (favState
+                                                      is IsFavoritesState &&
+                                                  favState.vId ==
+                                                      currentSongData.vId) {
+                                                isFavorite =
+                                                    favState.isFavorites;
+                                              }
+                                              return IconButton(
+                                                onPressed: () {
+                                                  if (isFavorite) {
+                                                    context
+                                                        .read<FavoritesBloc>()
+                                                        .add(RemoveFromFavoritesEvent(
+                                                            vId: currentSongData
+                                                                .vId));
+                                                  } else {
+                                                    context
+                                                        .read<FavoritesBloc>()
+                                                        .add(AddToFavoritesEvent(
+                                                            song:
+                                                                currentSongData));
+                                                  }
+                                                },
+                                                icon: Icon(
+                                                  isFavorite
+                                                      ? CupertinoIcons
+                                                          .heart_fill
+                                                      : CupertinoIcons.heart,
+                                                  color: isFavorite
+                                                      ? Colors.red
+                                                      : Theme.of(context)
+                                                          .colorScheme
+                                                          .onSurface
+                                                          .withValues(
+                                                              alpha: 0.6),
+                                                  size: 28,
+                                                ),
+                                              );
+                                            },
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                // Artist -> progress bar
+                                SizedBox(height: sp(16)),
+
+                                // Progress bar + (bottom-centre) view-count
+                                // badge, where Apple Music shows "Dolby Atmos"
+                                // Stack(
+                                //   alignment: Alignment.bottomCenter,
+                                //   children: [
+                                StreamBuilderWidget(screenWidth: screenWidth),
+                                // Positioned(
+                                //   left: 0,
+                                //   right: 0,
+                                //   bottom: _viewBadgeBottomOffset,
+                                //   child: IgnorePointer(
+                                //     child: Row(
+                                //       mainAxisAlignment:
+                                //           MainAxisAlignment.center,
+                                //       children: [
+                                //         BlocBuilder<SongstreamBloc,
+                                //             SongstreamState>(
+                                //           buildWhen: songChanged,
+                                //           builder: (context, state) {
+                                //             final label = viewCountLabel(
+                                //                 songFrom(state, songData));
+                                //             return AnimatedSwitcher(
+                                //               duration: const Duration(
+                                //                   milliseconds: 250),
+                                //               child: label == null
+                                //                   ? const SizedBox.shrink()
+                                //                   : AudioPlayerViewCountBadge(
+                                //                       key: ValueKey(label),
+                                //                       label: label,
+                                //                     ),
+                                //             );
+                                //           },
+                                //         ),
+                                //       ],
+                                //     ),
+                                //   ),
+                                //     // ),
+                                //   ],
+                                // ),
+
+                                // Time labels -> transport controls
+                                // SizedBox(height: sp(10)),
+
+                                // Controls (Prev, Play, Next)
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                      horizontal: screenWidth * 0.13),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceAround,
+                                    children: [
+                                      IconButton(
+                                        iconSize: 40,
+                                        onPressed: () {
+                                          context
+                                              .read<SongstreamBloc>()
+                                              .add(PlayPreviousSongEvent());
+                                        },
+                                        icon: const Icon(
+                                            CupertinoIcons.backward_fill),
+                                      ),
+                                      BlocBuilder<SongstreamBloc,
+                                          SongstreamState>(
+                                        buildWhen: songChanged,
+                                        builder: (context, state) {
+                                          final currentSongData =
+                                              songFrom(state, songData);
+                                          return SizedBox(
+                                            height: 80,
+                                            width: 80,
+                                            child: FittedBox(
+                                              fit: BoxFit.fill,
+                                              child: Player(
+                                                songData: currentSongData,
+                                                songIndex: songIndex,
+                                                screenSize: screenSize,
+                                                route: route,
+                                                isPlaylist: widget.routeData[
+                                                        "isplaylist"] ??
+                                                    false,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                      IconButton(
+                                        iconSize: 40,
+                                        onPressed: () {
+                                          context
+                                              .read<SongstreamBloc>()
+                                              .add(PlayNextSongEvent());
+                                        },
+                                        icon: const Icon(
+                                            CupertinoIcons.forward_fill),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                // Controls -> volume slider
+                                SizedBox(height: sp(22)),
+
+                                // Volume Slider
+                                VolumeSlider(screenWidth: screenWidth),
+
+                                // Volume -> bottom actions
+                                SizedBox(height: sp(18)),
+
+                                // Bottom Actions
+                                Padding(
+                                  padding: EdgeInsets.only(
+                                      left: screenWidth * 0.12,
+                                      right: screenWidth * 0.12),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      BlocBuilder<SongstreamBloc,
+                                          SongstreamState>(
+                                        builder: (context, songStreamState) {
+                                          final activeSong = songFrom(
+                                              songStreamState, songData);
+                                          return IconButton(
+                                            onPressed: () {
+                                              navigateToArtistOrShowSheet(
+                                                context: context,
+                                                songData: activeSong,
+                                              );
+                                            },
+                                            icon: Icon(
+                                              CupertinoIcons
+                                                  .person_crop_circle_fill,
+                                              color: bottomActionColor,
+                                              size: 28.5,
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                      IconButton(
+                                        onPressed: _openLyrics,
+                                        icon: Icon(
+                                          Icons.lyrics_outlined,
+                                          color: bottomActionColor,
+                                          size: 28.5,
+                                        ),
+                                      ),
+                                      BlocBuilder<SongstreamBloc,
+                                          SongstreamState>(
+                                        buildWhen: (previous, current) =>
+                                            previous != current,
+                                        builder: (context, state) {
+                                          return IconButton(
+                                            onPressed: () {
+                                              context
+                                                  .read<SongstreamBloc>()
+                                                  .add(LoopEvent());
+                                            },
+                                            icon: FaIcon(
+                                              context
+                                                      .read<SongstreamBloc>()
+                                                      .getLoopStatus
+                                                  ? FontAwesomeIcons.repeat
+                                                  : FontAwesomeIcons.shuffle,
+                                              color: bottomActionColor,
+                                              size: 23,
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                      // Download button with progress indicator
+                                      //  Wrap the Menu/Download button in a Container with the GlobalKey
+                                      Container(
+                                        key: _menuButtonKey,
+                                        child: BlocBuilder<SongstreamBloc,
                                             SongstreamState>(
                                           buildWhen: (previous, current) =>
                                               previous != current,
                                           builder: (context, songState) {
                                             final currentSongData =
                                                 songFrom(songState, songData);
-                                            return BlocBuilder<FavoritesBloc,
-                                                FavoritesState>(
-                                              buildWhen: (previous, current) {
-                                                // Rebuild when song changes or favorite state changes
-                                                if (previous
-                                                        is IsFavoritesState &&
-                                                    current
-                                                        is IsFavoritesState) {
-                                                  return previous.vId !=
-                                                          current.vId ||
-                                                      previous.isFavorites !=
-                                                          current.isFavorites;
-                                                }
-                                                return previous != current;
-                                              },
-                                              builder: (context, favState) {
-                                                bool isFavorite = false;
-                                                if (favState
-                                                        is IsFavoritesState &&
-                                                    favState.vId ==
-                                                        currentSongData.vId) {
-                                                  isFavorite =
-                                                      favState.isFavorites;
-                                                }
-                                                return IconButton(
-                                                  onPressed: () {
-                                                    if (isFavorite) {
-                                                      context
-                                                          .read<FavoritesBloc>()
-                                                          .add(RemoveFromFavoritesEvent(
-                                                              vId:
-                                                                  currentSongData
-                                                                      .vId));
-                                                    } else {
-                                                      context
-                                                          .read<FavoritesBloc>()
-                                                          .add(AddToFavoritesEvent(
-                                                              song:
-                                                                  currentSongData));
-                                                    }
-                                                  },
-                                                  icon: Icon(
-                                                    isFavorite
-                                                        ? CupertinoIcons
-                                                            .heart_fill
-                                                        : CupertinoIcons.heart,
-                                                    color: isFavorite
-                                                        ? Colors.red
-                                                        : Theme.of(context)
-                                                            .colorScheme
-                                                            .onSurface
-                                                            .withValues(
-                                                                alpha: 0.6),
-                                                    size: 28,
-                                                  ),
-                                                );
-                                              },
-                                            );
-                                          },
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                                            return BlocBuilder<
+                                                DownloadManagerBloc,
+                                                DownloadManagerState>(
+                                              buildWhen: (prev, curr) =>
+                                                  prev.task(
+                                                      currentSongData.vId) !=
+                                                  curr.task(
+                                                      currentSongData.vId),
+                                              builder: (context, state) {
+                                                final task = state
+                                                    .task(currentSongData.vId);
+                                                final isDownloading =
+                                                    task != null &&
+                                                        task.status ==
+                                                            DownloadTaskStatus
+                                                                .downloading;
+                                                final progress =
+                                                    task?.progress ?? 0.0;
 
-                                  // Artist -> progress bar
-                                  SizedBox(height: sp(16)),
-
-                                  // Progress bar + (bottom-centre) view-count
-                                  // badge, where Apple Music shows "Dolby Atmos"
-                                  // Stack(
-                                  //   alignment: Alignment.bottomCenter,
-                                  //   children: [
-                                  StreamBuilderWidget(screenWidth: screenWidth),
-                                  // Positioned(
-                                  //   left: 0,
-                                  //   right: 0,
-                                  //   bottom: _viewBadgeBottomOffset,
-                                  //   child: IgnorePointer(
-                                  //     child: Row(
-                                  //       mainAxisAlignment:
-                                  //           MainAxisAlignment.center,
-                                  //       children: [
-                                  //         BlocBuilder<SongstreamBloc,
-                                  //             SongstreamState>(
-                                  //           buildWhen: songChanged,
-                                  //           builder: (context, state) {
-                                  //             final label = viewCountLabel(
-                                  //                 songFrom(state, songData));
-                                  //             return AnimatedSwitcher(
-                                  //               duration: const Duration(
-                                  //                   milliseconds: 250),
-                                  //               child: label == null
-                                  //                   ? const SizedBox.shrink()
-                                  //                   : AudioPlayerViewCountBadge(
-                                  //                       key: ValueKey(label),
-                                  //                       label: label,
-                                  //                     ),
-                                  //             );
-                                  //           },
-                                  //         ),
-                                  //       ],
-                                  //     ),
-                                  //   ),
-                                  //     // ),
-                                  //   ],
-                                  // ),
-
-                                  // Time labels -> transport controls
-                                  // SizedBox(height: sp(10)),
-
-                                  // Controls (Prev, Play, Next)
-                                  Padding(
-                                    padding: EdgeInsets.symmetric(
-                                        horizontal: screenWidth * 0.13),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceAround,
-                                      children: [
-                                        IconButton(
-                                          iconSize: 40,
-                                          onPressed: () {
-                                            context
-                                                .read<SongstreamBloc>()
-                                                .add(PlayPreviousSongEvent());
-                                          },
-                                          icon: const Icon(
-                                              CupertinoIcons.backward_fill),
-                                        ),
-                                        BlocBuilder<SongstreamBloc,
-                                            SongstreamState>(
-                                          buildWhen: songChanged,
-                                          builder: (context, state) {
-                                            final currentSongData =
-                                                songFrom(state, songData);
-                                            return SizedBox(
-                                              height: 80,
-                                              width: 80,
-                                              child: FittedBox(
-                                                fit: BoxFit.fill,
-                                                child: Player(
-                                                  songData: currentSongData,
-                                                  songIndex: songIndex,
-                                                  screenSize: screenSize,
-                                                  route: route,
-                                                  isPlaylist: widget.routeData[
-                                                          "isplaylist"] ??
-                                                      false,
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                        IconButton(
-                                          iconSize: 40,
-                                          onPressed: () {
-                                            context
-                                                .read<SongstreamBloc>()
-                                                .add(PlayNextSongEvent());
-                                          },
-                                          icon: const Icon(
-                                              CupertinoIcons.forward_fill),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-
-                                  // Controls -> volume slider
-                                  SizedBox(height: sp(22)),
-
-                                  // Volume Slider
-                                  VolumeSlider(screenWidth: screenWidth),
-
-                                  // Volume -> bottom actions
-                                  SizedBox(height: sp(18)),
-
-                                  // Bottom Actions
-                                  Padding(
-                                    padding: EdgeInsets.only(
-                                        left: screenWidth * 0.12,
-                                        right: screenWidth * 0.12),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        BlocBuilder<SongstreamBloc,
-                                            SongstreamState>(
-                                          builder: (context, songStreamState) {
-                                            final activeSong = songFrom(
-                                                songStreamState, songData);
-                                            return IconButton(
-                                              onPressed: () {
-                                                navigateToArtistOrShowSheet(
-                                                  context: context,
-                                                  songData: activeSong,
-                                                );
-                                              },
-                                              icon: Icon(
-                                                CupertinoIcons
-                                                    .person_crop_circle_fill,
-                                                color: bottomActionColor,
-                                                size: 28.5,
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                        IconButton(
-                                          onPressed: _openLyrics,
-                                          icon: Icon(
-                                            Icons.lyrics_outlined,
-                                            color: bottomActionColor,
-                                            size: 28.5,
-                                          ),
-                                        ),
-                                        BlocBuilder<SongstreamBloc,
-                                            SongstreamState>(
-                                          buildWhen: (previous, current) =>
-                                              previous != current,
-                                          builder: (context, state) {
-                                            return IconButton(
-                                              onPressed: () {
-                                                context
-                                                    .read<SongstreamBloc>()
-                                                    .add(LoopEvent());
-                                              },
-                                              icon: FaIcon(
-                                                context
-                                                        .read<SongstreamBloc>()
-                                                        .getLoopStatus
-                                                    ? FontAwesomeIcons.repeat
-                                                    : FontAwesomeIcons.shuffle,
-                                                color: bottomActionColor,
-                                                size: 23,
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                        // Download button with progress indicator
-                                        //  Wrap the Menu/Download button in a Container with the GlobalKey
-                                        Container(
-                                          key: _menuButtonKey,
-                                          child: BlocBuilder<SongstreamBloc,
-                                              SongstreamState>(
-                                            buildWhen: (previous, current) =>
-                                                previous != current,
-                                            builder: (context, songState) {
-                                              final currentSongData =
-                                                  songFrom(songState, songData);
-                                              return BlocBuilder<
-                                                  DownloadManagerBloc,
-                                                  DownloadManagerState>(
-                                                buildWhen: (prev, curr) =>
-                                                    prev.task(
-                                                        currentSongData.vId) !=
-                                                    curr.task(
-                                                        currentSongData.vId),
-                                                builder: (context, state) {
-                                                  final task = state.task(
-                                                      currentSongData.vId);
-                                                  final isDownloading =
-                                                      task != null &&
-                                                          task.status ==
-                                                              DownloadTaskStatus
-                                                                  .downloading;
-                                                  final progress =
-                                                      task?.progress ?? 0.0;
-
-                                                  if (isDownloading) {
-                                                    return GestureDetector(
-                                                      onTap: () =>
-                                                          _showMoreOptions(
-                                                              context,
-                                                              currentSongData,
-                                                              screenSize),
-                                                      child: SizedBox(
-                                                        width: 32,
-                                                        height: 32,
-                                                        child: Stack(
-                                                          alignment:
-                                                              Alignment.center,
-                                                          children: [
-                                                            // Circular progress indicator
-                                                            CircularProgressIndicator(
-                                                              value: progress /
-                                                                  100,
-                                                              strokeWidth: 3,
-                                                              backgroundColor: Theme
-                                                                      .of(
-                                                                          context)
-                                                                  .colorScheme
-                                                                  .onSurface
-                                                                  .withValues(
-                                                                      alpha:
-                                                                          0.1),
-                                                              valueColor:
-                                                                  AlwaysStoppedAnimation<
-                                                                      Color>(
+                                                if (isDownloading) {
+                                                  return GestureDetector(
+                                                    onTap: () =>
+                                                        _showMoreOptions(
+                                                            context,
+                                                            currentSongData,
+                                                            screenSize),
+                                                    child: SizedBox(
+                                                      width: 32,
+                                                      height: 32,
+                                                      child: Stack(
+                                                        alignment:
+                                                            Alignment.center,
+                                                        children: [
+                                                          // Circular progress indicator
+                                                          CircularProgressIndicator(
+                                                            value:
+                                                                progress / 100,
+                                                            strokeWidth: 3,
+                                                            backgroundColor:
+                                                                Theme.of(
+                                                                        context)
+                                                                    .colorScheme
+                                                                    .onSurface
+                                                                    .withValues(
+                                                                        alpha:
+                                                                            0.1),
+                                                            valueColor:
+                                                                AlwaysStoppedAnimation<
+                                                                    Color>(
+                                                              bottomActionColor,
+                                                            ),
+                                                          ),
+                                                          // Cloud download icon
+                                                          Icon(
+                                                            CupertinoIcons
+                                                                .cloud_download,
+                                                            color:
                                                                 bottomActionColor,
-                                                              ),
-                                                            ),
-                                                            // Cloud download icon
-                                                            Icon(
-                                                              CupertinoIcons
-                                                                  .cloud_download,
-                                                              color:
-                                                                  bottomActionColor,
-                                                              size: 16,
-                                                            ),
-                                                          ],
-                                                        ),
+                                                            size: 16,
+                                                          ),
+                                                        ],
                                                       ),
-                                                    );
-                                                  } else {
-                                                    return IconButton(
-                                                      onPressed: () =>
-                                                          _showMoreOptions(
-                                                              context,
-                                                              currentSongData,
-                                                              screenSize),
-                                                      icon: FaIcon(
-                                                        FontAwesomeIcons.list,
-                                                        color:
-                                                            bottomActionColor,
-                                                        size: 24,
-                                                      ),
-                                                    );
-                                                  }
-                                                },
-                                              );
-                                            },
-                                          ),
+                                                    ),
+                                                  );
+                                                } else {
+                                                  return IconButton(
+                                                    onPressed: () =>
+                                                        _showMoreOptions(
+                                                            context,
+                                                            currentSongData,
+                                                            screenSize),
+                                                    icon: FaIcon(
+                                                      FontAwesomeIcons.list,
+                                                      color: bottomActionColor,
+                                                      size: 24,
+                                                    ),
+                                                  );
+                                                }
+                                              },
+                                            );
+                                          },
                                         ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
+                                ),
 
-                                  // Swipe-up handle for the queue (kept tight to
-                                  // the bottom so the whole block sits lower)
-                                  Center(
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () =>
-                                          _showUpcomingSongsBottomSheet(
-                                              context),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 6.0, horizontal: 40.0),
-                                        child: Container(
-                                          width: 40,
-                                          height: 5,
-                                          decoration: BoxDecoration(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface
-                                                .withValues(alpha: 0.3),
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
+                                // Swipe-up handle for the queue (kept tight to
+                                // the bottom so the whole block sits lower)
+                                Center(
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () =>
+                                        _showUpcomingSongsBottomSheet(context),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 6.0, horizontal: 40.0),
+                                      child: Container(
+                                        width: 40,
+                                        height: 5,
+                                        decoration: BoxDecoration(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurface
+                                              .withValues(alpha: 0.3),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
+                      ),
 
-                        // Sleep Timer Indicator (moved from the old album art
-                        // card to the top of the poster)
-                        Positioned(
-                          top: MediaQuery.paddingOf(context).top + 28,
-                          left: 0,
-                          right: 0,
-                          child: const Center(
-                            child: SleepTimerIndicator(),
-                          ),
+                      // Sleep Timer Indicator (moved from the old album art
+                      // card to the top of the poster)
+                      Positioned(
+                        top: MediaQuery.paddingOf(context).top + 28,
+                        left: 0,
+                        right: 0,
+                        child: const Center(
+                          child: SleepTimerIndicator(),
                         ),
+                      ),
 
-                        // Animated Lyrics Page (Slides in from bottom to top, out top to bottom)
-                        AnimatedBuilder(
-                          animation: _lyricsAnimController,
-                          builder: (context, child) {
-                            if (_lyricsAnimController.value == 0 &&
-                                !_lyricsAnimController.isAnimating &&
-                                !_isLyricsView.value) {
-                              return const SizedBox.shrink();
-                            }
-                            return SlideTransition(
-                              position: _lyricsSlideAnimation,
-                              child: ClipRect(
-                                child: child!,
-                              ),
-                            );
-                          },
-                          child: MusicLyricsView(
-                            songData: songData,
-                            screenSize: screenSize,
-                            screenWidth: screenWidth,
-                            songIndex: songIndex,
-                            route: route,
-                            isPlaylist: widget.routeData["isplaylist"] ?? false,
-                            isLyricsVisible: _isLyricsView,
-                            onCloseLyrics: _closeLyrics,
-                            onOpenQueue: () =>
-                                _showUpcomingSongsBottomSheet(context),
-                            onShowOptions: (menuKey) => _showMoreOptions(
-                              context,
-                              songData,
-                              screenSize,
-                              buttonKey: menuKey,
+                      // Animated Lyrics Page (Slides in from bottom to top, out top to bottom)
+                      AnimatedBuilder(
+                        animation: _lyricsAnimController,
+                        builder: (context, child) {
+                          if (_lyricsAnimController.value == 0 &&
+                              !_lyricsAnimController.isAnimating &&
+                              !_isLyricsView.value) {
+                            return const SizedBox.shrink();
+                          }
+                          return SlideTransition(
+                            position: _lyricsSlideAnimation,
+                            child: ClipRect(
+                              child: child!,
                             ),
+                          );
+                        },
+                        child: MusicLyricsView(
+                          songData: songData,
+                          screenSize: screenSize,
+                          screenWidth: screenWidth,
+                          songIndex: songIndex,
+                          route: route,
+                          isPlaylist: widget.routeData["isplaylist"] ?? false,
+                          isLyricsVisible: _isLyricsView,
+                          onCloseLyrics: _closeLyrics,
+                          onOpenQueue: () =>
+                              _showUpcomingSongsBottomSheet(context),
+                          onShowOptions: (menuKey) => _showMoreOptions(
+                            context,
+                            songData,
+                            screenSize,
+                            buttonKey: menuKey,
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1093,6 +1053,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         ),
       ),
     );
+    // );
   }
 
   void _showSleepTimerDialog(BuildContext context) {
@@ -1122,11 +1083,11 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   }
 
   void _showUpcomingSongsBottomSheet(BuildContext context) {
-    if (_isUpcomingSheetOpen) return;
+    if (!mounted || _isUpcomingSheetOpen) return;
     _isUpcomingSheetOpen = true;
 
     showModalBottomSheet(
-      useRootNavigator: true,
+      useRootNavigator: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,

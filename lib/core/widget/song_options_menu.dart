@@ -182,8 +182,11 @@ class SongOptionsMenu extends StatelessWidget {
               Theme.of(context).textTheme.bodyMedium?.color ?? Colors.black,
           iconColor: Theme.of(context).iconTheme.color ?? Colors.black87,
           onTap: () {
-            // Capture the root navigator context BEFORE popping so it stays alive
-            final rootCtx = Navigator.of(context, rootNavigator: true).context;
+            final useRoot = menuType != SongMenuType.audioPlayer &&
+                tabRouteENUM != TabRouteENUM.upNext;
+            // Capture the enclosing navigator context BEFORE popping so it stays alive
+            final rootCtx =
+                Navigator.of(context, rootNavigator: useRoot).context;
             Navigator.pop(context);
             final isUpNext = tabRouteENUM == TabRouteENUM.upNext;
 
@@ -192,7 +195,7 @@ class SongOptionsMenu extends StatelessWidget {
               songData: songData,
               onBeforeNavigate: isUpNext
                   ? () {
-                      final nav = Navigator.of(rootCtx, rootNavigator: true);
+                      final nav = Navigator.of(rootCtx, rootNavigator: useRoot);
                       // Pop UpcomingSongsBottomSheet so user returns to AudioPlayerScreen when navigating back from artist
                       if (nav.canPop()) nav.pop();
                     }

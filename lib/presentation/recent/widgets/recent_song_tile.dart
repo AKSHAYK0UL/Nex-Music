@@ -16,6 +16,7 @@ import 'package:nex_music/model/songmodel.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nex_music/bloc/user_playlist_bloc/bloc/user_playlist_bloc.dart';
 import 'package:nex_music/core/route/go_router/go_router.dart';
+import 'package:nex_music/presentation/audio_player/widget/audio_player_transition.dart';
 import 'package:nex_music/presentation/composer/widgets/composer_palette.dart';
 
 class RecentSongTile extends StatefulWidget {
@@ -268,9 +269,9 @@ class _RecentSongTileState extends State<RecentSongTile> {
               }
 
               if (widget.tabRouteENUM != TabRouteENUM.upNext) {
-                context.push(
-                  RouterPath.audioPlayerRoute,
-                  extra: {
+                AudioPlayerSheetController.instance.openPlayer(
+                  context: context,
+                  routeData: {
                     'songindex': widget.songIndex,
                     'songdata': widget.songData,
                     'route': SongMiniPlayerRoute.songRoute,

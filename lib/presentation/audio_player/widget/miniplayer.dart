@@ -1,9 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:nex_music/bloc/songstream_bloc/bloc/songstream_bloc.dart';
-import 'package:nex_music/core/route/go_router/go_router.dart';
 import 'package:nex_music/core/services/hive_singleton.dart';
 import 'package:nex_music/core/ui_component/animatedtext.dart';
 import 'package:nex_music/core/ui_component/cacheimage.dart';
@@ -17,8 +15,13 @@ ThumbnailQuality quality = ThumbnailQuality.low;
 
 class MiniPlayer extends StatefulWidget {
   final double screenSize;
+  final bool isOverlayPreview;
 
-  const MiniPlayer({super.key, required this.screenSize});
+  const MiniPlayer({
+    super.key,
+    required this.screenSize,
+    this.isOverlayPreview = false,
+  });
 
   @override
   State<MiniPlayer> createState() => _MiniPlayerState();
@@ -27,37 +30,43 @@ class MiniPlayer extends StatefulWidget {
 class _MiniPlayerState extends State<MiniPlayer> {
   final HiveDataBaseSingleton _dataBaseSingleton =
       HiveDataBaseSingleton.instance;
-  // Prevents multiple navigations from a single swipe gesture.
-  bool _hasNavigated = false;
+  final GlobalKey _barKey = GlobalKey();
+  final GlobalKey _artworkKey = GlobalKey();
 
   @override
   void initState() {
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final data = _dataBaseSingleton.getData;
-      quality = data.thumbnailQuality;
-    });
     super.initState();
+    quality = _dataBaseSingleton.getData.thumbnailQuality;
+    if (!widget.isOverlayPreview) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        AudioPlayerSheetController.instance.registerMiniPlayer(
+          barKey: _barKey,
+          artworkKey: _artworkKey,
+          hasBottomNavBelow: false,
+        );
+      });
+    }
   }
 
-  Future<void> _navigateToAudioPlayer(Songmodel songData) async {
-    if (_hasNavigated) return;
-    _hasNavigated = true;
-    AudioPlayerTransition.dragProgress.value = 0.0;
-    try {
-      await context.push(
-        RouterPath.audioPlayerRoute,
-        extra: {
-          "songindex": context.read<SongstreamBloc>().getFirstSongPlayedIndex,
-          'songdata': songData,
-          'route': SongMiniPlayerRoute.miniPlayerRoute,
-          "quality": quality,
-        },
-      );
-    } finally {
-      if (mounted) {
-        _hasNavigated = false;
-      }
+  @override
+  void dispose() {
+    if (!widget.isOverlayPreview) {
+      AudioPlayerSheetController.instance.unregisterMiniPlayer(_barKey);
     }
+    super.dispose();
+  }
+
+  void _openAudioPlayer(Songmodel songData) {
+    AudioPlayerSheetController.instance.openPlayer(
+      context: context,
+      routeData: {
+        "songindex": context.read<SongstreamBloc>().getFirstSongPlayedIndex,
+        'songdata': songData,
+        'route': SongMiniPlayerRoute.miniPlayerRoute,
+        "quality": quality,
+      },
+    );
   }
 
   @override
@@ -86,77 +95,68 @@ class _MiniPlayerState extends State<MiniPlayer> {
         }
 
         if (songData != null) {
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _navigateToAudioPlayer(songData!),
-            onVerticalDragUpdate: (details) {
-              if (details.primaryDelta != null && details.primaryDelta! < -6) {
-                _navigateToAudioPlayer(songData!);
-              }
-            },
-            onVerticalDragEnd: (details) {
-              if ((details.primaryVelocity ?? 0) < -150) {
-                _navigateToAudioPlayer(songData!);
-              }
-            },
-            child: Container(
-              height: 64,
-              decoration: BoxDecoration(
-                color: bgColor,
-                border: Border(
-                  top: BorderSide(color: dividerColor, width: 0.5),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.05),
-                    offset: const Offset(0, -1),
-                    blurRadius: 2,
-                  )
-                ],
+          final currentSong = songData;
+          final barContent = Container(
+            key: widget.isOverlayPreview ? null : _barKey,
+            height: 64,
+            decoration: BoxDecoration(
+              color: widget.isOverlayPreview ? Colors.transparent : bgColor,
+              border: Border(
+                top: BorderSide(color: dividerColor, width: 0.5),
               ),
-              child: Stack(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Row(
-                      children: [
-                        Container(
-                          decoration: BoxDecoration(
-                            color: bgColor,
-                            borderRadius: BorderRadius.circular(8),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
-                                    .withValues(alpha: 0.1),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
+              boxShadow: widget.isOverlayPreview
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.05),
+                        offset: const Offset(0, -1),
+                        blurRadius: 2,
+                      )
+                    ],
+            ),
+            child: Stack(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  child: Row(
+                    children: [
+                      Container(
+                        key: widget.isOverlayPreview ? null : _artworkKey,
+                        decoration: widget.isOverlayPreview
+                            ? null
+                            : BoxDecoration(
+                                color: bgColor,
+                                borderRadius: BorderRadius.circular(8),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withValues(alpha: 0.1),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                          child: Hero(
-                            tag: AudioPlayerTransition.posterHeroTag,
-                            flightShuttleBuilder:
-                                AudioPlayerTransition.posterFlightShuttle,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: SizedBox(
-                                width: 48,
-                                height: 48,
-                                child: cacheImage(
-                                  imageUrl: songData.thumbnail,
-                                  width: 48,
-                                  height: 48,
-                                  islocal: songData.isLocal,
-                                ),
-                              ),
-                            ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: widget.isOverlayPreview
+                                ? const SizedBox.shrink()
+                                : cacheImage(
+                                    imageUrl: currentSong.thumbnail,
+                                    width: 48,
+                                    height: 48,
+                                    islocal: currentSong.isLocal,
+                                  ),
                           ),
                         ),
+                      ),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
@@ -266,6 +266,37 @@ class _MiniPlayerState extends State<MiniPlayer> {
                   ),
                 ],
               ),
+            );
+
+          if (widget.isOverlayPreview) {
+            return barContent;
+          }
+
+          return ValueListenableBuilder<bool>(
+            valueListenable: AudioPlayerSheetController.instance.isSheetActive,
+            builder: (context, sheetActive, child) {
+              return Opacity(
+                opacity: sheetActive ? 0.0 : 1.0,
+                child: child,
+              );
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _openAudioPlayer(currentSong),
+              onVerticalDragStart: (details) {
+                AudioPlayerSheetController.instance.startDragFromMiniPlayer(
+                  details,
+                  context: context,
+                  songData: currentSong,
+                  songIndex:
+                      context.read<SongstreamBloc>().getFirstSongPlayedIndex,
+                  quality: quality,
+                );
+              },
+              onVerticalDragUpdate:
+                  AudioPlayerSheetController.instance.updateDrag,
+              onVerticalDragEnd: AudioPlayerSheetController.instance.endDrag,
+              child: barContent,
             ),
           );
         }
