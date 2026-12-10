@@ -9,6 +9,7 @@ import 'package:nex_music/core/route/go_router/go_router.dart';
 import 'package:nex_music/core/ui_component/cacheimage.dart';
 import 'package:nex_music/model/artistmodel.dart';
 import 'package:nex_music/model/songmodel.dart';
+import 'package:nex_music/presentation/audio_player/widget/audio_player_transition.dart';
 import 'package:nex_music/repository/home_repo/repository.dart';
 
 // Parses multiple artist names from  raw artist strings.
@@ -119,7 +120,7 @@ Future<void> showArtistSelectionBottomSheet({
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
-    useRootNavigator: true,
+    useRootNavigator: !AudioPlayerSheetController.instance.isExpanded,
     builder: (sheetContext) {
       return _ArtistSelectionSheet(
         artists: artists,

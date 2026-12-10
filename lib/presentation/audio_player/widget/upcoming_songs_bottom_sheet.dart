@@ -1,7 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:nex_music/bloc/songstream_bloc/bloc/songstream_bloc.dart';
 import 'package:nex_music/bloc/upnext_bloc/upnext_bloc.dart';
 import 'package:nex_music/core/ui_component/snackbar.dart';
@@ -126,7 +125,7 @@ class _UpcomingSongsBottomSheetState extends State<UpcomingSongsBottomSheet> {
           CupertinoButton(
             padding: EdgeInsets.zero,
             minimumSize: const Size(0, 0),
-            onPressed: () => context.pop(),
+            onPressed: () => Navigator.of(context).pop(),
             child: Icon(
               CupertinoIcons.xmark_circle_fill,
               color: Theme.of(context)

@@ -10,6 +10,7 @@ import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/model/playlistmodel.dart';
 import 'package:nex_music/model/saved_playlist_model.dart';
 import 'package:nex_music/model/user_playlist_model.dart';
+import 'package:nex_music/presentation/audio_player/widget/audio_player_transition.dart';
 import '../widgets/user_playlist_tiles.dart';
 import 'create_playlist_screen.dart';
 
@@ -45,6 +46,7 @@ class _UserPlaylistState extends State<UserPlaylist> {
     if (widget.pickMode) {
       showCupertinoModalPopup(
         context: context,
+        useRootNavigator: !AudioPlayerSheetController.instance.isExpanded,
         builder: (dialogContext) => BlocProvider.value(
           value: context.read<UserPlaylistBloc>(),
           child: SizedBox(

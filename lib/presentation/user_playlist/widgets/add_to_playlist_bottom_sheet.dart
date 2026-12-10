@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:nex_music/bloc/user_playlist_bloc/bloc/user_playlist_bloc.dart';
 import 'package:nex_music/core/ui_component/snackbar.dart';
 import 'package:nex_music/model/songmodel.dart';
+import 'package:nex_music/presentation/audio_player/widget/audio_player_transition.dart';
 import 'package:nex_music/presentation/user_playlist/screens/user_playlist.dart';
 import 'package:nex_music/repository/db_repository/db_repository.dart';
 
@@ -18,6 +19,7 @@ Future<void> addToPlayListBottomSheet(
 
   await showCupertinoModalPopup(
     context: context,
+    useRootNavigator: !AudioPlayerSheetController.instance.isExpanded,
     builder: (dialogContext) {
       return MultiBlocProvider(
         providers: [

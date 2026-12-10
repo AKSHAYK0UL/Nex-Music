@@ -13,9 +13,7 @@ import 'package:nex_music/enum/quality.dart';
 import 'package:nex_music/enum/song_miniplayer_route.dart';
 import 'package:nex_music/enum/tab_route.dart';
 import 'package:nex_music/model/songmodel.dart';
-import 'package:go_router/go_router.dart';
 import 'package:nex_music/bloc/user_playlist_bloc/bloc/user_playlist_bloc.dart';
-import 'package:nex_music/core/route/go_router/go_router.dart';
 import 'package:nex_music/presentation/audio_player/widget/audio_player_transition.dart';
 import 'package:nex_music/presentation/composer/widgets/composer_palette.dart';
 
@@ -180,6 +178,7 @@ class _RecentSongTileState extends State<RecentSongTile> {
 
     showGeneralDialog(
       context: context,
+      useRootNavigator: widget.tabRouteENUM != TabRouteENUM.upNext,
       barrierDismissible: true,
       barrierLabel: 'Dismiss',
       barrierColor: Colors.transparent,
@@ -240,7 +239,7 @@ class _RecentSongTileState extends State<RecentSongTile> {
                   songstreamBloc.isSameSongLoading(widget.songData);
 
               if (widget.tabRouteENUM == TabRouteENUM.upNext) {
-                context.pop();
+                Navigator.of(context).pop();
                 if (!isSameLoading) {
                   songstreamBloc.add(
                     GetSongUrlOnShuffleEvent(songData: widget.songData),

@@ -296,32 +296,33 @@ class SongOptionsMenu extends StatelessWidget {
                   : (Theme.of(context).iconTheme.color ?? Colors.black87),
               onTap: artistId != null
                   ? () {
+                      final savedArtistsBloc = context.read<SavedArtistsBloc>();
+                      final repo = context.read<Repository>();
                       Navigator.pop(context);
                       if (isSaved) {
-                        context.read<SavedArtistsBloc>().add(
-                              RemoveFromSavedArtistsEvent(artistId: artistId),
-                            );
+                        savedArtistsBloc.add(
+                          RemoveFromSavedArtistsEvent(artistId: artistId),
+                        );
                         showSnackbar(context, "Artist removed from saved");
                       } else {
-                        final repo = context.read<Repository>();
                         final cached = repo.getCachedArtist(
                             artistId, songData.artist.name);
                         if (cached != null && cached.thumbnail.isNotEmpty) {
-                          context.read<SavedArtistsBloc>().add(
-                                AddToSavedArtistsEvent(artist: cached),
-                              );
+                          savedArtistsBloc.add(
+                            AddToSavedArtistsEvent(artist: cached),
+                          );
                           showSnackbar(context, "Artist saved");
                         } else {
                           repo
                               .resolveArtist(ArtistModel(
                                   artist: songData.artist, thumbnail: ""))
                               .then((resolved) {
-                            if (context.mounted) {
-                              context.read<SavedArtistsBloc>().add(
-                                    AddToSavedArtistsEvent(artist: resolved),
-                                  );
+                            if (!savedArtistsBloc.isClosed) {
+                              savedArtistsBloc.add(
+                                AddToSavedArtistsEvent(artist: resolved),
+                              );
                             }
-                          });
+                          }).catchError((_) {});
                           showSnackbar(context, "Artist saved");
                         }
                       }

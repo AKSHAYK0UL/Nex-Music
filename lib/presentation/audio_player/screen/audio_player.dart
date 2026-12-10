@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:go_router/go_router.dart';
 import 'package:nex_music/bloc/download_manager_bloc/bloc/download_manager_bloc.dart';
 import 'package:nex_music/model/download_task_model.dart';
 import 'package:nex_music/bloc/favorites_bloc/bloc/favorites_bloc.dart';
@@ -140,7 +139,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   late final AnimationController _lyricsAnimController;
   late final Animation<Offset> _lyricsSlideAnimation;
 
-  static const double _viewBadgeBottomOffset = 0;
+  // static const double _viewBadgeBottomOffset = 0;
 
   @override
   void initState() {
@@ -279,7 +278,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
       builder: (context) {
         return GestureDetector(
           // Tap outside to close
-          onTap: () => context.pop(),
+          onTap: () => Navigator.of(context).pop(),
           child: Container(
             width: double.infinity,
             height: double.infinity,
@@ -311,7 +310,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                           tabRouteENUM: TabRouteENUM.other,
                           menuType: SongMenuType.audioPlayer,
                           onTimerTap: () {
-                            context.pop();
+                            Navigator.of(context).pop();
                             _showSleepTimerDialog(context); // Show timer
                           },
                         ),

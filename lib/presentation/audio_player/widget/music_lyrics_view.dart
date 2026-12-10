@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:go_router/go_router.dart';
 import 'package:nex_music/bloc/lyrics_bloc/lyrics_bloc.dart';
 import 'package:nex_music/bloc/songstream_bloc/bloc/songstream_bloc.dart';
 import 'package:nex_music/core/services/hive_singleton.dart';
@@ -1217,7 +1216,7 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
           value: context.read<LyricsBloc>(),
           child: _LyricsSourceSheet(
             onSyncTap: () {
-              context.pop(sheetCtx);
+              Navigator.of(sheetCtx).pop();
               _showSyncOffsetDialog(context);
             },
           ),
@@ -1348,7 +1347,7 @@ class _LyricsSourceSheet extends StatelessWidget {
                                         const SwitchLyricsSourceEvent(
                                             LyricsSource.ytMusic),
                                       );
-                                  context.pop(context);
+                                  Navigator.of(context).pop();
                                 }
                               : null,
                         ),
@@ -1370,7 +1369,7 @@ class _LyricsSourceSheet extends StatelessWidget {
                                         const SwitchLyricsSourceEvent(
                                             LyricsSource.lrclib),
                                       );
-                                  context.pop(context);
+                                  Navigator.of(context).pop();
                                 }
                               : null,
                         ),
@@ -1840,7 +1839,7 @@ class _LyricsSyncTimerSheetState extends State<_LyricsSyncTimerSheet> {
                     borderRadius: BorderRadius.circular(16),
                     onPressed: () {
                       widget.onDone(_offset);
-                      context.pop();
+                      Navigator.of(context).pop();
                     },
                     child: const Text(
                       'Done',
