@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter, TileMode;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:nex_music/presentation/audio_player/widget/audio_player_transition.dart';
 
@@ -84,12 +85,17 @@ class AudioPlayerPosterBackdrop extends StatelessWidget {
   // Optional key to crossfade artwork when the active song changes.
   final Key? posterKey;
 
+  // Optional 0..1 Up Next queue sheet progress fades out the sharp top poster
+  // while leaving the full-screen blurred backdrop intact behind the queue.
+  final ValueListenable<double>? queueProgress;
+
   const AudioPlayerPosterBackdrop({
     super.key,
     required this.imageBuilder,
     required this.artHeight,
     this.fadeFraction = 0.22,
     this.posterKey,
+    this.queueProgress,
   });
 
   @override
@@ -151,14 +157,30 @@ class AudioPlayerPosterBackdrop extends StatelessWidget {
                     ],
                     stops: [0.0, solidStop, 1.0],
                   ).createShader(rect),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 300),
-                    child: SizedBox(
-                      key: posterKey,
-                      width: width,
-                      height: artHeight,
-                      child: imageBuilder(width, artHeight),
-                    ),
+                  child: Builder(
+                    builder: (context) {
+                      final posterChild = AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        child: SizedBox(
+                          key: posterKey,
+                          width: width,
+                          height: artHeight,
+                          child: imageBuilder(width, artHeight),
+                        ),
+                      );
+                      final qp = queueProgress;
+                      if (qp == null) return posterChild;
+                      return ValueListenableBuilder<double>(
+                        valueListenable: qp,
+                        child: posterChild,
+                        builder: (context, p, child) {
+                          return Opacity(
+                            opacity: p <= 0.001 ? 1.0 : 0.0,
+                            child: child,
+                          );
+                        },
+                      );
+                    },
                   ),
                 ),
               ),

@@ -15,6 +15,7 @@ import 'package:nex_music/enum/tab_route.dart';
 import 'package:nex_music/model/songmodel.dart';
 import 'package:nex_music/bloc/user_playlist_bloc/bloc/user_playlist_bloc.dart';
 import 'package:nex_music/presentation/audio_player/widget/audio_player_transition.dart';
+import 'package:nex_music/presentation/audio_player/widget/up_next_spring_sheet.dart';
 import 'package:nex_music/presentation/composer/widgets/composer_palette.dart';
 
 class RecentSongTile extends StatefulWidget {
@@ -239,7 +240,9 @@ class _RecentSongTileState extends State<RecentSongTile> {
                   songstreamBloc.isSameSongLoading(widget.songData);
 
               if (widget.tabRouteENUM == TabRouteENUM.upNext) {
-                Navigator.of(context).pop();
+                if (!UpNextSheetController.instance.closeIfOpen()) {
+                  Navigator.of(context).pop();
+                }
                 if (!isSameLoading) {
                   songstreamBloc.add(
                     GetSongUrlOnShuffleEvent(songData: widget.songData),

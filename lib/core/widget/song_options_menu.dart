@@ -13,6 +13,7 @@ import 'package:nex_music/model/artistmodel.dart';
 import 'package:nex_music/helper_function/general/artist_helper.dart';
 import 'package:nex_music/model/download_task_model.dart';
 import 'package:nex_music/model/songmodel.dart';
+import 'package:nex_music/presentation/audio_player/widget/up_next_spring_sheet.dart';
 import 'package:nex_music/presentation/user_playlist/widgets/add_to_playlist_bottom_sheet.dart';
 import 'package:nex_music/repository/home_repo/repository.dart';
 import 'package:share_plus/share_plus.dart';
@@ -195,9 +196,11 @@ class SongOptionsMenu extends StatelessWidget {
               songData: songData,
               onBeforeNavigate: isUpNext
                   ? () {
-                      final nav = Navigator.of(rootCtx, rootNavigator: useRoot);
-                      // Pop UpcomingSongsBottomSheet so user returns to AudioPlayerScreen when navigating back from artist
-                      if (nav.canPop()) nav.pop();
+                      if (!UpNextSheetController.instance.closeIfOpen()) {
+                        final nav = Navigator.of(rootCtx, rootNavigator: useRoot);
+                        // Pop UpcomingSongsBottomSheet so user returns to AudioPlayerScreen when navigating back from artist
+                        if (nav.canPop()) nav.pop();
+                      }
                     }
                   : null,
             );

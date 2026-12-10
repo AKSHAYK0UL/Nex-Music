@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -10,7 +12,20 @@ import 'package:nex_music/model/songmodel.dart';
 import 'package:nex_music/presentation/recent/widgets/recent_song_tile.dart';
 
 class UpcomingSongsBottomSheet extends StatefulWidget {
-  const UpcomingSongsBottomSheet({super.key});
+  final ScrollController? scrollController;
+  final VoidCallback? onClose;
+  final GestureDragStartCallback? onHeaderDragStart;
+  final GestureDragUpdateCallback? onHeaderDragUpdate;
+  final GestureDragEndCallback? onHeaderDragEnd;
+
+  const UpcomingSongsBottomSheet({
+    super.key,
+    this.scrollController,
+    this.onClose,
+    this.onHeaderDragStart,
+    this.onHeaderDragUpdate,
+    this.onHeaderDragEnd,
+  });
 
   @override
   State<UpcomingSongsBottomSheet> createState() =>
@@ -41,65 +56,118 @@ class _UpcomingSongsBottomSheetState extends State<UpcomingSongsBottomSheet> {
           shouldShowStartRadio = state.shouldShowStartRadio;
           isLoading = state.isRadioLoading;
         } else if (state is UpnextErrorState) {
+          if (widget.scrollController != null) {
+            return ListView(
+              controller: widget.scrollController,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              children: [_buildErrorState(context, state.errorMessage)],
+            );
+          }
           return _buildErrorState(context, state.errorMessage);
         }
 
         final theme = Theme.of(context);
         final isDark = theme.brightness == Brightness.dark;
+        final isEmbedded = widget.scrollController != null;
         final sheetHeight = MediaQuery.of(context).size.height * 0.8;
+        final radius = isEmbedded
+            ? BorderRadius.vertical(top: Radius.circular(4))
+            : const BorderRadius.vertical(top: Radius.circular(22));
 
-        Widget content = SafeArea(
-          child: Container(
-            height:
-                (allPlaylistSongs.isNotEmpty || isLoading) ? sheetHeight : null,
-            constraints: BoxConstraints(
-              maxHeight: sheetHeight,
-            ),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? theme.cardColor
-                  : Colors.white.withValues(alpha: 0.96),
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(22)),
-              border: Border(
-                top: BorderSide(
-                  color: theme.dividerColor.withValues(alpha: 0.2),
-                  width: 0.5,
-                ),
+        final headerColumn = Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragStart: widget.onHeaderDragStart,
+              onVerticalDragUpdate: widget.onHeaderDragUpdate,
+              onVerticalDragEnd: widget.onHeaderDragEnd,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // iOS-style Grab Handle
+                  Container(
+                    margin: const EdgeInsets.only(top: 12, bottom: 8),
+                    width: 36,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.onSurface
+                          .withValues(alpha: isEmbedded ? 0.25 : 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  // Header
+                  _buildHeader(context),
+                ],
               ),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // iOS-style Grab Handle
-                Container(
-                  margin: const EdgeInsets.only(top: 12, bottom: 8),
-                  width: 36,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                // Header
-                _buildHeader(context),
-                // Content Area
-                _buildContent(
-                  context,
-                  allPlaylistSongs: allPlaylistSongs,
-                  currentSongIndex: currentSongIndex,
-                  isLoading: isLoading,
-                  shouldShowStartRadio: shouldShowStartRadio,
-                ),
-                // const SizedBox(height: 20),
-              ],
+            // Content Area
+            _buildContent(
+              context,
+              allPlaylistSongs: allPlaylistSongs,
+              currentSongIndex: currentSongIndex,
+              isLoading: isLoading,
+              shouldShowStartRadio: shouldShowStartRadio,
+            ),
+          ],
+        );
+
+        Widget innerSurface = Container(
+          height: isEmbedded
+              ? double.infinity
+              : ((allPlaylistSongs.isNotEmpty || isLoading)
+                  ? sheetHeight
+                  : null),
+          constraints: isEmbedded
+              ? const BoxConstraints.expand()
+              : BoxConstraints(maxHeight: sheetHeight),
+          decoration: BoxDecoration(
+            color: isDark
+                ? (isEmbedded
+                    ? const Color(0xFF141416).withValues(alpha: 0.78)
+                    : theme.cardColor)
+                : Colors.white.withValues(alpha: isEmbedded ? 0.78 : 0.96),
+            borderRadius: radius,
+            border: Border(
+              top: BorderSide(
+                color: isEmbedded
+                    ? (isDark
+                        ? Colors.white.withValues(alpha: 0.14)
+                        : Colors.black.withValues(alpha: 0.08))
+                    : theme.dividerColor.withValues(alpha: 0.2),
+                width: 0.6,
+              ),
             ),
           ),
+          child: isEmbedded
+              ? LayoutBuilder(
+                  builder: (context, constraints) {
+                    // Keep the ListView mounted & ScrollController attached even when
+                    // maxHeight is 0.0 so DraggableScrollableController.isAttached stays true.
+                    return SingleChildScrollView(
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: SizedBox(
+                        width: constraints.maxWidth,
+                        height: math.max(constraints.maxHeight, 160.0),
+                        child: headerColumn,
+                      ),
+                    );
+                  },
+                )
+              : headerColumn,
+        );
+
+        final Widget content = SafeArea(
+          top: !isEmbedded,
+          bottom: false,
+          child: innerSurface,
         );
 
         return RepaintBoundary(
           child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+            borderRadius: radius,
             child: content,
           ),
         );
@@ -125,13 +193,13 @@ class _UpcomingSongsBottomSheetState extends State<UpcomingSongsBottomSheet> {
           CupertinoButton(
             padding: EdgeInsets.zero,
             minimumSize: const Size(0, 0),
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () {},
             child: Icon(
-              CupertinoIcons.xmark_circle_fill,
+              CupertinoIcons.slider_horizontal_3,
               color: Theme.of(context)
                   .colorScheme
                   .onSurface
-                  .withValues(alpha: 0.2),
+                  .withValues(alpha: 0.5),
               size: 28,
             ),
           ),
@@ -147,9 +215,27 @@ class _UpcomingSongsBottomSheetState extends State<UpcomingSongsBottomSheet> {
     required bool isLoading,
     required bool shouldShowStartRadio,
   }) {
+    final isEmbedded = widget.scrollController != null;
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final physics = isEmbedded
+        ? const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          )
+        : const BouncingScrollPhysics();
+
     if (allPlaylistSongs.isEmpty) {
       if (isLoading) return _buildLoadingState(context);
       if (shouldShowStartRadio) {
+        if (isEmbedded) {
+          return Flexible(
+            child: ListView(
+              controller: widget.scrollController,
+              physics: physics,
+              padding: EdgeInsets.only(top: 40, bottom: 40 + bottomPadding),
+              children: [_buildStartRadioButton(context)],
+            ),
+          );
+        }
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 40),
           child: _buildStartRadioButton(context),
@@ -164,10 +250,11 @@ class _UpcomingSongsBottomSheetState extends State<UpcomingSongsBottomSheet> {
 
       return Flexible(
         child: ListView.builder(
-          padding: EdgeInsets.zero,
+          controller: widget.scrollController,
+          padding: EdgeInsets.only(bottom: bottomPadding),
           cacheExtent: 400,
           itemCount: allPlaylistSongs.length + extraItemCount,
-          physics: const BouncingScrollPhysics(),
+          physics: physics,
           itemBuilder: (context, index) {
             if (index == allPlaylistSongs.length) {
               if (showTrailingLoading) {
@@ -294,10 +381,16 @@ class _UpcomingSongsBottomSheetState extends State<UpcomingSongsBottomSheet> {
   }
 
   Widget _buildLoadingState(BuildContext context) {
+    final isEmbedded = widget.scrollController != null;
     return Flexible(
       child: ListView.builder(
-        padding: EdgeInsets.zero,
-        physics: const BouncingScrollPhysics(),
+        controller: widget.scrollController,
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        physics: isEmbedded
+            ? const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              )
+            : const BouncingScrollPhysics(),
         itemCount: 6,
         itemBuilder: (context, index) => _buildShimmerItem(context),
       ),

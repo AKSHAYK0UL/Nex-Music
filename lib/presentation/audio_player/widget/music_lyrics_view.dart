@@ -19,93 +19,6 @@ import 'package:nex_music/presentation/audio_player/widget/player.dart';
 import 'package:nex_music/presentation/audio_player/widget/streambuilder.dart';
 import 'package:nex_music/presentation/audio_player/widget/volume_slider.dart';
 
-// Swipe detector to handle upward swipes to open the bottom sheet
-class _LyricsSwipeUpDetector extends StatefulWidget {
-  final Widget child;
-  final VoidCallback onSwipeUp;
-
-  const _LyricsSwipeUpDetector({
-    required this.child,
-    required this.onSwipeUp,
-  });
-
-  @override
-  State<_LyricsSwipeUpDetector> createState() => _LyricsSwipeUpDetectorState();
-}
-
-class _LyricsSwipeUpDetectorState extends State<_LyricsSwipeUpDetector> {
-  double? _startY;
-  double? _startX;
-  double _lowestY = 0;
-  DateTime? _startTime;
-  DateTime? _lastTriggerTime;
-
-  void _trigger() {
-    final now = DateTime.now();
-    if (_lastTriggerTime != null &&
-        now.difference(_lastTriggerTime!).inMilliseconds < 450) {
-      return;
-    }
-    _lastTriggerTime = now;
-    widget.onSwipeUp();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (event) {
-        _startY = event.position.dy;
-        _startX = event.position.dx;
-        _lowestY = event.position.dy;
-        _startTime = DateTime.now();
-      },
-      onPointerMove: (event) {
-        if (_startY != null) {
-          if (event.position.dy > _lowestY) {
-            _lowestY = event.position.dy;
-          }
-        }
-      },
-      onPointerUp: (event) {
-        if (_startY != null && _startX != null && _startTime != null) {
-          final dyTotal = event.position.dy - _startY!;
-          final dyFromLowest = event.position.dy - _lowestY;
-          final dx = (event.position.dx - _startX!).abs();
-          final elapsedMs =
-              DateTime.now().difference(_startTime!).inMilliseconds;
-
-          final upwardDist = (-dyTotal).clamp(0.0, double.infinity);
-          final upwardFromLowest = (-dyFromLowest).clamp(0.0, double.infinity);
-          final effectiveUpward =
-              upwardFromLowest > upwardDist ? upwardFromLowest : upwardDist;
-
-          final velocity =
-              elapsedMs > 0 ? (effectiveUpward / elapsedMs) * 1000 : 0.0;
-          final isVertical = effectiveUpward > dx * 0.75;
-
-          // Trigger on deliberate swipe, fast flick, or quick upward stroke
-          if (isVertical &&
-              (effectiveUpward > 40 ||
-                  (effectiveUpward > 20 && velocity > 220) ||
-                  (effectiveUpward > 25 && elapsedMs < 350))) {
-            _trigger();
-          }
-        }
-        _startY = null;
-        _startX = null;
-        _startTime = null;
-      },
-      onPointerCancel: (_) {
-        _startY = null;
-        _startX = null;
-        _startTime = null;
-      },
-      child: widget.child,
-    );
-  }
-}
-
 class MusicLyricsView extends StatefulWidget {
   final Songmodel songData;
   final double screenSize;
@@ -115,6 +28,9 @@ class MusicLyricsView extends StatefulWidget {
   final bool isPlaylist;
   final VoidCallback onCloseLyrics;
   final VoidCallback onOpenQueue;
+  final GestureDragStartCallback? onQueueDragStart;
+  final GestureDragUpdateCallback? onQueueDragUpdate;
+  final GestureDragEndCallback? onQueueDragEnd;
   final void Function(GlobalKey menuKey) onShowOptions;
   final ValueNotifier<bool>? isLyricsVisible;
 
@@ -128,6 +44,9 @@ class MusicLyricsView extends StatefulWidget {
     required this.isPlaylist,
     required this.onCloseLyrics,
     required this.onOpenQueue,
+    this.onQueueDragStart,
+    this.onQueueDragUpdate,
+    this.onQueueDragEnd,
     required this.onShowOptions,
     this.isLyricsVisible,
   });
@@ -147,6 +66,9 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
   Duration _syncOffset = Duration.zero;
   late Songmodel _currentSong;
   final ValueNotifier<bool> _isLocked = ValueNotifier(false);
+
+  bool _isQueueDragActive = false;
+  DragStartDetails? _pendingQueueDragStart;
 
   double _sp(double v) {
     final double k = (widget.screenSize / 852).clamp(0.82, 1.12).toDouble();
@@ -518,8 +440,56 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
                               child: _buildLyricsArea(context, isDark),
                             ),
 
-                            _LyricsSwipeUpDetector(
-                              onSwipeUp: widget.onOpenQueue,
+                            GestureDetector(
+                              behavior: HitTestBehavior.translucent,
+                              onVerticalDragStart:
+                                  widget.onQueueDragStart == null
+                                      ? null
+                                      : (details) {
+                                          _isQueueDragActive = false;
+                                          _pendingQueueDragStart = details;
+                                        },
+                              onVerticalDragUpdate:
+                                  widget.onQueueDragUpdate == null
+                                      ? null
+                                      : (details) {
+                                          if (!_isQueueDragActive) {
+                                            if (_pendingQueueDragStart !=
+                                                null) {
+                                              final totalDy =
+                                                  details.globalPosition.dy -
+                                                      _pendingQueueDragStart!
+                                                          .globalPosition.dy;
+                                              if (totalDy < -2.0 ||
+                                                  details.delta.dy < -1.0) {
+                                                _isQueueDragActive = true;
+                                                widget.onQueueDragStart!(
+                                                    _pendingQueueDragStart!);
+                                                widget.onQueueDragUpdate!(
+                                                    details);
+                                              }
+                                            }
+                                            return;
+                                          }
+                                          widget.onQueueDragUpdate!(details);
+                                        },
+                              onVerticalDragEnd: widget.onQueueDragEnd == null
+                                  ? null
+                                  : (details) {
+                                      if (_isQueueDragActive) {
+                                        widget.onQueueDragEnd!(details);
+                                      }
+                                      _isQueueDragActive = false;
+                                      _pendingQueueDragStart = null;
+                                    },
+                              onVerticalDragCancel: () {
+                                if (_isQueueDragActive &&
+                                    widget.onQueueDragEnd != null) {
+                                  widget.onQueueDragEnd!(DragEndDetails());
+                                }
+                                _isQueueDragActive = false;
+                                _pendingQueueDragStart = null;
+                              },
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [

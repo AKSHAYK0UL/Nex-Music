@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -10,6 +12,7 @@ import 'package:nex_music/model/download_task_model.dart';
 import 'package:nex_music/bloc/favorites_bloc/bloc/favorites_bloc.dart';
 import 'package:nex_music/bloc/sleep_timer_bloc/bloc/sleep_timer_bloc.dart';
 import 'package:nex_music/bloc/songstream_bloc/bloc/songstream_bloc.dart';
+import 'package:nex_music/bloc/upnext_bloc/upnext_bloc.dart';
 import 'package:nex_music/bloc/user_playlist_bloc/bloc/user_playlist_bloc.dart';
 import 'package:nex_music/core/ui_component/snackbar.dart';
 import 'package:nex_music/core/widget/song_options_menu.dart';
@@ -31,95 +34,7 @@ import 'package:nex_music/helper_function/general/thumbnail.dart';
 import 'package:nex_music/helper_function/audio_player/audio_player_helpers.dart';
 import 'package:nex_music/presentation/audio_player/widget/audio_player_transition.dart';
 import 'package:nex_music/presentation/audio_player/widget/audio_player_visuals.dart';
-
-// Custom widget to detect upward swipes reliably
-class _SwipeUpDetector extends StatefulWidget {
-  final Widget child;
-  final VoidCallback onSwipeUp;
-
-  const _SwipeUpDetector({
-    required this.child,
-    required this.onSwipeUp,
-  });
-
-  @override
-  State<_SwipeUpDetector> createState() => _SwipeUpDetectorState();
-}
-
-class _SwipeUpDetectorState extends State<_SwipeUpDetector> {
-  double? _startY;
-  double? _startX;
-  double _lowestY = 0;
-  DateTime? _startTime;
-  DateTime? _lastTriggerTime;
-
-  void _trigger() {
-    if (!mounted) return;
-    final now = DateTime.now();
-    if (_lastTriggerTime != null &&
-        now.difference(_lastTriggerTime!).inMilliseconds < 450) {
-      return;
-    }
-    _lastTriggerTime = now;
-    widget.onSwipeUp();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (event) {
-        _startY = event.position.dy;
-        _startX = event.position.dx;
-        _lowestY = event.position.dy;
-        _startTime = DateTime.now();
-      },
-      onPointerMove: (event) {
-        if (_startY != null) {
-          if (event.position.dy > _lowestY) {
-            _lowestY = event.position.dy;
-          }
-        }
-      },
-      onPointerUp: (event) {
-        if (_startY != null && _startX != null && _startTime != null) {
-          final dyTotal = event.position.dy - _startY!;
-          final dyFromLowest = event.position.dy - _lowestY;
-          final dx = (event.position.dx - _startX!).abs();
-          final elapsedMs =
-              DateTime.now().difference(_startTime!).inMilliseconds;
-
-          final upwardDist = (-dyTotal).clamp(0.0, double.infinity);
-          final upwardFromLowest = (-dyFromLowest).clamp(0.0, double.infinity);
-          final effectiveUpward =
-              upwardFromLowest > upwardDist ? upwardFromLowest : upwardDist;
-
-          final velocity =
-              elapsedMs > 0 ? (effectiveUpward / elapsedMs) * 1000 : 0.0;
-          final isVertical = effectiveUpward > dx * 1.2;
-
-          // Trigger only on a deliberate upward swipe or strong upward flick
-          // when the sheet is open.
-          if (AudioPlayerSheetController.instance.isSettledOpen &&
-              isVertical &&
-              (effectiveUpward > 75 ||
-                  (effectiveUpward > 50 && velocity > 420))) {
-            _trigger();
-          }
-        }
-        _startY = null;
-        _startX = null;
-        _startTime = null;
-      },
-      onPointerCancel: (_) {
-        _startY = null;
-        _startX = null;
-        _startTime = null;
-      },
-      child: widget.child,
-    );
-  }
-}
+import 'package:nex_music/presentation/audio_player/widget/up_next_spring_sheet.dart';
 
 class AudioPlayerScreen extends StatefulWidget {
   static const routeName = "/audioplayer";
@@ -130,12 +45,38 @@ class AudioPlayerScreen extends StatefulWidget {
   State<AudioPlayerScreen> createState() => _AudioPlayerScreenState();
 }
 
+enum _PlayerVerticalDragMode {
+  none,
+  dismissPlayer,
+  queueSheet,
+}
+
 class _AudioPlayerScreenState extends State<AudioPlayerScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  static const double _queueMinExtent = 0.0;
+  static const SpringDescription _queueSpring = SpringDescription(
+    mass: 1.0,
+    stiffness: 340.0,
+    damping: 34.0,
+  );
+  static const Tolerance _queueSpringTolerance = Tolerance(
+    distance: 0.0008,
+    velocity: 0.003,
+  );
+
+  late final DraggableScrollableController _queueSheetController;
+  late final AnimationController _queueSpringController;
+  final ValueNotifier<double> _queueProgress = ValueNotifier<double>(0.0);
+
+  double _currentScreenH = 800.0;
+  double _currentQueueMaxExtent = 0.86;
+  _PlayerVerticalDragMode _verticalDragMode = _PlayerVerticalDragMode.none;
+  DragStartDetails? _pendingDragStart;
+  VelocityTracker? _sheetPointerTracker;
+  int? _sheetActivePointer;
   //  Add a GlobalKey to track the position of the menu button
   final GlobalKey _menuButtonKey = GlobalKey();
   final ValueNotifier<bool> _isLyricsView = ValueNotifier<bool>(false);
-  bool _isUpcomingSheetOpen = false;
   late final AnimationController _lyricsAnimController;
   late final Animation<Offset> _lyricsSlideAnimation;
 
@@ -160,6 +101,15 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     );
 
     AudioPlayerSheetController.instance.onBackOverride = _handleBackOverride;
+    _queueSheetController = DraggableScrollableController();
+    _queueSpringController = AnimationController.unbounded(
+      vsync: this,
+      value: _queueMinExtent,
+    )..addListener(_syncQueueSheetToSpring);
+    UpNextSheetController.instance.attach(
+      closeCallback: _closeQueue,
+      progressListenable: _queueProgress,
+    );
 
     context.read<UserPlaylistBloc>().add(GetUserPlaylistsEvent());
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -177,7 +127,170 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     super.initState();
   }
 
+  void _syncQueueSheetToSpring() {
+    final double clamped = _queueSpringController.value
+        .clamp(_queueMinExtent, _currentQueueMaxExtent);
+    final double range = _currentQueueMaxExtent - _queueMinExtent;
+    if (range > 0) {
+      _queueProgress.value =
+          ((clamped - _queueMinExtent) / range).clamp(0.0, 1.0);
+    }
+    if (_queueSheetController.isAttached &&
+        (clamped - _queueSheetController.size).abs() > 0.0001) {
+      _queueSheetController.jumpTo(clamped);
+    }
+  }
+
+  void _queueSpringTo(double target, {double velocityPixelsPerSecond = 0.0}) {
+    final double current = _queueSheetController.isAttached
+        ? _queueSheetController.size
+        : _queueSpringController.value;
+    final double start = current.clamp(_queueMinExtent, _currentQueueMaxExtent);
+    final double clampedTarget =
+        target.clamp(_queueMinExtent, _currentQueueMaxExtent);
+
+    _queueSpringController.stop();
+    _queueSpringController.value = start;
+    final double normalizedVelocity = _currentScreenH > 0
+        ? (-velocityPixelsPerSecond / _currentScreenH).clamp(-4.0, 4.0)
+        : 0.0;
+
+    _queueSpringController.animateWith(
+      SpringSimulation(
+        _queueSpring,
+        start,
+        clampedTarget,
+        normalizedVelocity,
+        tolerance: _queueSpringTolerance,
+      ),
+    );
+  }
+
+  void _openQueue(BuildContext context) {
+    if (!mounted) return;
+    context.read<UpnextBloc>().add(LoadUpcomingSongsEvent());
+    _queueSpringTo(_currentQueueMaxExtent);
+  }
+
+  void _closeQueue() {
+    if (!mounted) return;
+    _queueSpringTo(_queueMinExtent);
+  }
+
+  void _queueDragStart(DragStartDetails details) {
+    _queueSpringController.stop();
+    if (_queueProgress.value <= 0.02 && mounted) {
+      context.read<UpnextBloc>().add(LoadUpcomingSongsEvent());
+    }
+    if (_queueSheetController.isAttached) {
+      _queueSpringController.value = _queueSheetController.size;
+    }
+  }
+
+  void _queueDragUpdate(DragUpdateDetails details) {
+    if (_currentScreenH <= 0) return;
+    final double current = _queueSheetController.isAttached
+        ? _queueSheetController.size
+        : _queueSpringController.value;
+    final double next = (current - details.delta.dy / _currentScreenH)
+        .clamp(_queueMinExtent, _currentQueueMaxExtent);
+    _queueSpringController.value = next;
+    if (_queueSheetController.isAttached) {
+      _queueSheetController.jumpTo(next);
+    }
+    final double range = _currentQueueMaxExtent - _queueMinExtent;
+    if (range > 0) {
+      _queueProgress.value =
+          ((next - _queueMinExtent) / range).clamp(0.0, 1.0);
+    }
+  }
+
+  void _queueDragEnd(DragEndDetails details) {
+    _finishQueueDragWithVelocity(details.primaryVelocity ?? 0.0);
+  }
+
+  void _finishQueueDragWithVelocity(double velocityY) {
+    final double current = _queueSheetController.isAttached
+        ? _queueSheetController.size
+        : _queueSpringController.value;
+    final double midpoint = (_queueMinExtent + _currentQueueMaxExtent) * 0.5;
+
+    if (velocityY < -520) {
+      _queueSpringTo(_currentQueueMaxExtent,
+          velocityPixelsPerSecond: velocityY);
+    } else if (velocityY > 520) {
+      _queueSpringTo(_queueMinExtent, velocityPixelsPerSecond: velocityY);
+    } else {
+      _queueSpringTo(
+        current >= midpoint ? _currentQueueMaxExtent : _queueMinExtent,
+        velocityPixelsPerSecond: velocityY,
+      );
+    }
+  }
+
+  void _handlePlayerDragStart(DragStartDetails details) {
+    if (_queueProgress.value > 0.01) {
+      _verticalDragMode = _PlayerVerticalDragMode.queueSheet;
+      _queueDragStart(details);
+      return;
+    }
+    _verticalDragMode = _PlayerVerticalDragMode.none;
+    _pendingDragStart = details;
+  }
+
+  void _handlePlayerDragUpdate(DragUpdateDetails details, double dragTravel) {
+    if (_verticalDragMode == _PlayerVerticalDragMode.none &&
+        _pendingDragStart != null) {
+      final double totalDy =
+          details.globalPosition.dy - _pendingDragStart!.globalPosition.dy;
+      if (totalDy < -2.0 || details.delta.dy < -1.0) {
+        _verticalDragMode = _PlayerVerticalDragMode.queueSheet;
+        _queueDragStart(_pendingDragStart!);
+        _queueDragUpdate(details);
+        return;
+      } else if (totalDy > 2.0 || details.delta.dy > 1.0) {
+        _verticalDragMode = _PlayerVerticalDragMode.dismissPlayer;
+        AudioPlayerSheetController.instance
+            .startDrag(_pendingDragStart!, dragTravel);
+        AudioPlayerSheetController.instance.updateDrag(details);
+        return;
+      }
+      return;
+    }
+
+    if (_verticalDragMode == _PlayerVerticalDragMode.dismissPlayer) {
+      AudioPlayerSheetController.instance.updateDrag(details);
+    } else if (_verticalDragMode == _PlayerVerticalDragMode.queueSheet) {
+      _queueDragUpdate(details);
+    }
+  }
+
+  void _handlePlayerDragEnd(DragEndDetails details) {
+    if (_verticalDragMode == _PlayerVerticalDragMode.dismissPlayer) {
+      AudioPlayerSheetController.instance.endDrag(details);
+    } else if (_verticalDragMode == _PlayerVerticalDragMode.queueSheet) {
+      _queueDragEnd(details);
+    }
+    _verticalDragMode = _PlayerVerticalDragMode.none;
+    _pendingDragStart = null;
+  }
+
+  void _handlePlayerDragCancel() {
+    if (_verticalDragMode == _PlayerVerticalDragMode.dismissPlayer) {
+      AudioPlayerSheetController.instance.endDrag(DragEndDetails());
+    } else if (_verticalDragMode == _PlayerVerticalDragMode.queueSheet) {
+      _queueDragEnd(DragEndDetails());
+    }
+    _verticalDragMode = _PlayerVerticalDragMode.none;
+    _pendingDragStart = null;
+  }
+
   bool _handleBackOverride() {
+    if (_queueProgress.value > 0.05 ||
+        (_queueSpringController.isAnimating && _queueProgress.value > 0.02)) {
+      _closeQueue();
+      return true;
+    }
     if (_lyricsAnimController.isAnimating) return true;
     if (_isLyricsView.value || _lyricsAnimController.value > 0) {
       _closeLyrics();
@@ -205,6 +318,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         _handleBackOverride) {
       AudioPlayerSheetController.instance.onBackOverride = null;
     }
+    UpNextSheetController.instance.detach(_closeQueue);
+    _queueSheetController.dispose();
+    _queueSpringController.dispose();
+    _queueProgress.dispose();
     _lyricsAnimController.dispose();
     _isLyricsView.dispose();
     super.dispose();
@@ -338,6 +455,12 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context).height;
     final screenWidth = MediaQuery.sizeOf(context).width;
+    final topPad = MediaQuery.paddingOf(context).top;
+    _currentScreenH = screenSize;
+    _currentQueueMaxExtent = ((screenSize -
+                (topPad + UpNextMiniHeaderBar.headerHeight)) /
+            screenSize)
+        .clamp(0.72, 0.94);
 
     Songmodel songData = _getCurrentlyPlayingSong(context);
     final route = widget.routeData["route"] as SongMiniPlayerRoute;
@@ -439,16 +562,15 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                 final dragTravel = math.max(1.0, screenSize - 120.0);
                 return GestureDetector(
                   behavior: HitTestBehavior.translucent,
-                  onVerticalDragStart: isLyrics
-                      ? null
-                      : (details) => AudioPlayerSheetController.instance
-                          .startDrag(details, dragTravel),
+                  onVerticalDragStart:
+                      isLyrics ? null : _handlePlayerDragStart,
                   onVerticalDragUpdate: isLyrics
                       ? null
-                      : AudioPlayerSheetController.instance.updateDrag,
-                  onVerticalDragEnd: isLyrics
-                      ? null
-                      : AudioPlayerSheetController.instance.endDrag,
+                      : (details) =>
+                          _handlePlayerDragUpdate(details, dragTravel),
+                  onVerticalDragEnd: isLyrics ? null : _handlePlayerDragEnd,
+                  onVerticalDragCancel:
+                      isLyrics ? null : _handlePlayerDragCancel,
                   child: child!,
                 );
               },
@@ -474,6 +596,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
 
                           return SizedBox.expand(
                             child: AudioPlayerPosterBackdrop(
+                              queueProgress: _queueProgress,
                               artHeight: artHeight,
                               posterKey: ValueKey(currentSongData.vId),
                               imageBuilder: (w, h) => AudioPlayerPosterImage(
@@ -509,22 +632,58 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                         ),
                       ),
 
+                      // Subtle dark scrim behind the top MiniPlayer header as queue opens
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: topPad + UpNextMiniHeaderBar.headerHeight,
+                        child: IgnorePointer(
+                          child: ValueListenableBuilder<double>(
+                            valueListenable: _queueProgress,
+                            builder: (context, p, _) {
+                              if (p <= 0.001) return const SizedBox.shrink();
+                              return ColoredBox(
+                                color: Colors.black.withValues(alpha: 0.28 * p),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+
                       // FROSTED GLASS BEHIND THE CONTROLS
                       Positioned(
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        child: AudioPlayerFrostedBottomOverlay(
-                          height: screenSize * 0.50,
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _queueProgress,
+                          builder: (context, p, child) {
+                            return Opacity(
+                              opacity: (1.0 - p * 1.15).clamp(0.0, 1.0),
+                              child: child,
+                            );
+                          },
+                          child: AudioPlayerFrostedBottomOverlay(
+                            height: screenSize * 0.50,
+                          ),
                         ),
                       ),
 
                       Theme(
                         data: foregroundTheme,
                         child: SafeArea(
-                          child: _SwipeUpDetector(
-                            onSwipeUp: () =>
-                                _showUpcomingSongsBottomSheet(context),
+                          child: ValueListenableBuilder<double>(
+                            valueListenable: _queueProgress,
+                            builder: (context, p, child) {
+                              return IgnorePointer(
+                                ignoring: p > 0.08,
+                                child: Opacity(
+                                  opacity: (1.0 - p * 1.15).clamp(0.0, 1.0),
+                                  child: child,
+                                ),
+                              );
+                            },
                             child: Column(
                               children: [
                                 // SizedBox(height: screenSize * 0.01),
@@ -971,8 +1130,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                 Center(
                                   child: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
-                                    onTap: () =>
-                                        _showUpcomingSongsBottomSheet(context),
+                                    onTap: () => _openQueue(context),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
                                           vertical: 6.0, horizontal: 40.0),
@@ -1003,45 +1161,175 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                         top: MediaQuery.paddingOf(context).top + 28,
                         left: 0,
                         right: 0,
-                        child: const Center(
-                          child: SleepTimerIndicator(),
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _queueProgress,
+                          builder: (context, p, child) {
+                            return IgnorePointer(
+                              ignoring: p > 0.08,
+                              child: Opacity(
+                                opacity: (1.0 - p * 1.15).clamp(0.0, 1.0),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: const Center(
+                            child: SleepTimerIndicator(),
+                          ),
                         ),
                       ),
 
                       // Animated Lyrics Page (Slides in from bottom to top, out top to bottom)
-                      AnimatedBuilder(
-                        animation: _lyricsAnimController,
-                        builder: (context, child) {
-                          if (_lyricsAnimController.value == 0 &&
-                              !_lyricsAnimController.isAnimating &&
-                              !_isLyricsView.value) {
-                            return const SizedBox.shrink();
-                          }
-                          return SlideTransition(
-                            position: _lyricsSlideAnimation,
-                            child: ClipRect(
-                              child: child!,
+                      ValueListenableBuilder<double>(
+                        valueListenable: _queueProgress,
+                        builder: (context, p, child) {
+                          return IgnorePointer(
+                            ignoring: p > 0.08,
+                            child: Opacity(
+                              opacity: (1.0 - p * 1.15).clamp(0.0, 1.0),
+                              child: child,
                             ),
                           );
                         },
-                        child: MusicLyricsView(
-                          songData: songData,
-                          screenSize: screenSize,
-                          screenWidth: screenWidth,
-                          songIndex: songIndex,
-                          route: route,
-                          isPlaylist: widget.routeData["isplaylist"] ?? false,
-                          isLyricsVisible: _isLyricsView,
-                          onCloseLyrics: _closeLyrics,
-                          onOpenQueue: () =>
-                              _showUpcomingSongsBottomSheet(context),
-                          onShowOptions: (menuKey) => _showMoreOptions(
-                            context,
-                            songData,
-                            screenSize,
-                            buttonKey: menuKey,
+                        child: AnimatedBuilder(
+                          animation: _lyricsAnimController,
+                          builder: (context, child) {
+                            if (_lyricsAnimController.value == 0 &&
+                                !_lyricsAnimController.isAnimating &&
+                                !_isLyricsView.value) {
+                              return const SizedBox.shrink();
+                            }
+                            return SlideTransition(
+                              position: _lyricsSlideAnimation,
+                              child: ClipRect(
+                                child: child!,
+                              ),
+                            );
+                          },
+                          child: MusicLyricsView(
+                            songData: songData,
+                            screenSize: screenSize,
+                            screenWidth: screenWidth,
+                            songIndex: songIndex,
+                            route: route,
+                            isPlaylist: widget.routeData["isplaylist"] ?? false,
+                            isLyricsVisible: _isLyricsView,
+                            onCloseLyrics: _closeLyrics,
+                            onOpenQueue: () => _openQueue(context),
+                            onQueueDragStart: _queueDragStart,
+                            onQueueDragUpdate: _queueDragUpdate,
+                            onQueueDragEnd: _queueDragEnd,
+                            onShowOptions: (menuKey) => _showMoreOptions(
+                              context,
+                              songData,
+                              screenSize,
+                              buttonKey: menuKey,
+                            ),
                           ),
                         ),
+                      ),
+
+                      // Spring-driven Up Next queue sheet overlay
+                      NotificationListener<DraggableScrollableNotification>(
+                        onNotification: (notification) {
+                          final double range =
+                              _currentQueueMaxExtent - _queueMinExtent;
+                          if (range > 0) {
+                            _queueProgress.value =
+                                ((notification.extent - _queueMinExtent) /
+                                        range)
+                                    .clamp(0.0, 1.0);
+                          }
+                          return false;
+                        },
+                        child: Listener(
+                          behavior: HitTestBehavior.translucent,
+                          onPointerDown: (event) {
+                            _sheetActivePointer = event.pointer;
+                            _sheetPointerTracker =
+                                VelocityTracker.withKind(event.kind);
+                            _sheetPointerTracker?.addPosition(
+                                event.timeStamp, event.position);
+                          },
+                          onPointerMove: (event) {
+                            if (_sheetActivePointer == event.pointer) {
+                              _sheetPointerTracker?.addPosition(
+                                  event.timeStamp, event.position);
+                            }
+                          },
+                          onPointerUp: (event) {
+                            if (_sheetActivePointer == event.pointer) {
+                              final velY = _sheetPointerTracker
+                                      ?.getVelocity()
+                                      .pixelsPerSecond
+                                      .dy ??
+                                  0.0;
+                              _sheetActivePointer = null;
+                              _sheetPointerTracker = null;
+                              if (_queueSheetController.isAttached &&
+                                  !_queueSpringController.isAnimating) {
+                                final size = _queueSheetController.size;
+                                if (size > _queueMinExtent + 0.002 &&
+                                    size < _currentQueueMaxExtent - 0.004) {
+                                  _finishQueueDragWithVelocity(velY);
+                                }
+                              }
+                            }
+                          },
+                          onPointerCancel: (event) {
+                            if (_sheetActivePointer == event.pointer) {
+                              _sheetActivePointer = null;
+                              _sheetPointerTracker = null;
+                            }
+                          },
+                          child: ValueListenableBuilder<double>(
+                            valueListenable: _queueProgress,
+                            builder: (context, p, child) {
+                              return IgnorePointer(
+                                ignoring: p <= 0.005,
+                                child: Opacity(
+                                  opacity: (p / 0.06).clamp(0.0, 1.0),
+                                  child: child,
+                                ),
+                              );
+                            },
+                            child: DraggableScrollableSheet(
+                              controller: _queueSheetController,
+                              initialChildSize: _queueMinExtent,
+                              minChildSize: _queueMinExtent,
+                              maxChildSize: _currentQueueMaxExtent,
+                              snap: false,
+                              builder: (sheetCtx, scrollController) {
+                                return UpcomingSongsBottomSheet(
+                                  scrollController: scrollController,
+                                  onClose: _closeQueue,
+                                  onHeaderDragStart: _queueDragStart,
+                                  onHeaderDragUpdate: _queueDragUpdate,
+                                  onHeaderDragEnd: _queueDragEnd,
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      // Compact MiniPlayer header revealed at the top when queue opens
+                      UpNextMiniHeaderBar(
+                        progressListenable: _queueProgress,
+                        fallbackSong: songData,
+                        onClose: _closeQueue,
+                        onDragStart: _queueDragStart,
+                        onDragUpdate: _queueDragUpdate,
+                        onDragEnd: _queueDragEnd,
+                      ),
+
+                      // Morphed album art transitioning smoothly into the top MiniPlayer slot
+                      UpNextMorphedArtwork(
+                        progressListenable: _queueProgress,
+                        isLyricsViewListenable: _isLyricsView,
+                        fallbackSong: songData,
+                        screenW: screenWidth,
+                        screenH: screenSize,
+                        startPosterHeight: artHeight,
                       ),
                     ],
                   ),
@@ -1081,18 +1369,4 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     );
   }
 
-  void _showUpcomingSongsBottomSheet(BuildContext context) {
-    if (!mounted || _isUpcomingSheetOpen) return;
-    _isUpcomingSheetOpen = true;
-
-    showModalBottomSheet(
-      useRootNavigator: false,
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) => const UpcomingSongsBottomSheet(),
-    ).whenComplete(() {
-      _isUpcomingSheetOpen = false;
-    });
-  }
 }
