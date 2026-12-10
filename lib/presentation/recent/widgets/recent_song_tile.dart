@@ -366,17 +366,27 @@ class _RecentSongTileState extends State<RecentSongTile> {
                       ),
                     ),
                   const SizedBox(width: 4),
-                  InkWell(
-                    key: _menuButtonKey,
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
                     onTap: () => _showOptionsMenu(context),
-                    customBorder: const CircleBorder(),
-                    child: CircleAvatar(
-                      backgroundColor: accentColor.withValues(alpha: 0.1),
-                      radius: 12,
-                      child: Icon(
-                        Icons.more_vert,
-                        color: accentColor,
-                        size: 18,
+                    child: SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: Center(
+                        child: InkWell(
+                          key: _menuButtonKey,
+                          onTap: () => _showOptionsMenu(context),
+                          customBorder: const CircleBorder(),
+                          child: CircleAvatar(
+                            backgroundColor: accentColor.withValues(alpha: 0.1),
+                            radius: 12,
+                            child: Icon(
+                              Icons.more_vert,
+                              color: accentColor,
+                              size: 18,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
