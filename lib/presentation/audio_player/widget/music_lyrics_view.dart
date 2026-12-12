@@ -15,6 +15,7 @@ import 'package:nex_music/enum/song_miniplayer_route.dart';
 import 'package:nex_music/helper_function/general/thumbnail.dart';
 import 'package:nex_music/model/lyric_model.dart';
 import 'package:nex_music/model/songmodel.dart';
+import 'package:nex_music/presentation/audio_player/widget/audio_player_visuals.dart';
 import 'package:nex_music/presentation/audio_player/widget/player.dart';
 import 'package:nex_music/presentation/audio_player/widget/streambuilder.dart';
 import 'package:nex_music/presentation/audio_player/widget/volume_slider.dart';
@@ -277,6 +278,22 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
   }
 
   // bottom sheet for fine-tuning lyrics sync
+  ThemeData _lyricsSheetTheme(BuildContext context) {
+    final theme = Theme.of(context);
+    final foreground =
+        theme.brightness == Brightness.dark ? Colors.white : Colors.black;
+    return theme.copyWith(
+      colorScheme: theme.colorScheme.copyWith(
+        onSurface: foreground,
+        onSurfaceVariant: foreground,
+      ),
+      iconTheme: theme.iconTheme.copyWith(color: foreground),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(foregroundColor: foreground),
+      ),
+    );
+  }
+
   void _showSyncOffsetDialog(BuildContext context) {
     final lyricsBloc = context.read<LyricsBloc>();
     final lyricsState = lyricsBloc.state;
@@ -291,23 +308,26 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (dialogContext) {
-        return _LyricsSyncTimerSheet(
-          initialOffset: initialOffset,
-          onOffsetChanged: (newOffset) {
-            // Live update local state so lyrics scroll in real time.
-            setState(() {
-              _syncOffset = newOffset;
-            });
-          },
-          onDone: (finalOffset) {
-            donePressed = true;
-            // Dispatch persistent save to bloc.
-            lyricsBloc.add(UpdateLyricSyncOffsetEvent(
-              songId: _currentSong.vId,
-              source: activeSource,
-              offset: finalOffset,
-            ));
-          },
+        return Theme(
+          data: _lyricsSheetTheme(dialogContext),
+          child: _LyricsSyncTimerSheet(
+            initialOffset: initialOffset,
+            onOffsetChanged: (newOffset) {
+              // Live update local state so lyrics scroll in real time.
+              setState(() {
+                _syncOffset = newOffset;
+              });
+            },
+            onDone: (finalOffset) {
+              donePressed = true;
+              // Dispatch persistent save to bloc.
+              lyricsBloc.add(UpdateLyricSyncOffsetEvent(
+                songId: _currentSong.vId,
+                source: activeSource,
+                offset: finalOffset,
+              ));
+            },
+          ),
         );
       },
     ).then((_) {
@@ -324,6 +344,16 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final foregroundTheme = theme.copyWith(
+      colorScheme: theme.colorScheme.copyWith(
+        onSurface: Colors.white,
+        onSurfaceVariant: Colors.white,
+      ),
+      iconTheme: theme.iconTheme.copyWith(color: Colors.white),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(foregroundColor: Colors.white),
+      ),
+    );
 
     final quality = HiveDataBaseSingleton.instance.getData.thumbnailQuality;
     final highResUrl = _currentSong.isLocal
@@ -394,189 +424,210 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            RepaintBoundary(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  cacheImage(
-                    imageUrl: highResUrl,
-                    fallbackUrl: _currentSong.thumbnail,
-                    width: double.infinity,
-                    height: double.infinity,
-                    islocal: _currentSong.isLocal,
-                  ),
-                  BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 55, sigmaY: 55),
-                    child: Container(
-                      color: isDark
-                          ? Colors.black.withValues(alpha: 0.75)
-                          : theme.scaffoldBackgroundColor
-                              .withValues(alpha: 0.88),
+            AudioPlayerPosterBackdrop(
+              artHeight: 0,
+              posterKey: ValueKey(_currentSong.vId),
+              imageBuilder: (width, height) => AudioPlayerPosterImage(
+                imageUrl: highResUrl,
+                fallbackUrl: _currentSong.thumbnail,
+                width: width,
+                height: height,
+                isLocal: _currentSong.isLocal,
+              ),
+            ),
+
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: AudioPlayerFrostedBottomOverlay(
+                height: widget.screenSize * 0.5,
+              ),
+            ),
+
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 140,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.30),
+                        Colors.transparent,
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
 
             // Main Content inside SafeArea
-            SafeArea(
-              child: ValueListenableBuilder<bool>(
-                valueListenable: _isLocked,
-                builder: (context, isLocked, _) {
-                  return Stack(
-                    children: [
-                      // AbsorbPointer blocks all touches when locked, except the
-                      // lock button which lives outside this layer
-                      AbsorbPointer(
-                        absorbing: isLocked,
-                        child: Column(
-                          children: [
-                            _buildTopGrabHandle(),
+            Theme(
+              data: foregroundTheme,
+              child: SafeArea(
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _isLocked,
+                  builder: (context, isLocked, _) {
+                    return Stack(
+                      children: [
+                        // AbsorbPointer blocks all touches when locked, except the
+                        // lock button which lives outside this layer
+                        AbsorbPointer(
+                          absorbing: isLocked,
+                          child: Column(
+                            children: [
+                              _buildTopGrabHandle(),
 
-                            _buildTopHeader(context, _currentSong, highResUrl),
+                              _buildTopHeader(context, _currentSong, highResUrl),
 
-                            // Lyrics Area with Blur / Fade ShaderMask on top and bottom lines
-                            Expanded(
-                              child: _buildLyricsArea(context, isDark),
-                            ),
+                              // Lyrics Area with Blur / Fade ShaderMask on top and bottom lines
+                              Expanded(
+                                child: _buildLyricsArea(context, isDark),
+                              ),
 
-                            GestureDetector(
-                              behavior: HitTestBehavior.translucent,
-                              onVerticalDragStart:
-                                  widget.onQueueDragStart == null
-                                      ? null
-                                      : (details) {
-                                          _isQueueDragActive = false;
-                                          _pendingQueueDragStart = details;
-                                        },
-                              onVerticalDragUpdate:
-                                  widget.onQueueDragUpdate == null
-                                      ? null
-                                      : (details) {
-                                          if (!_isQueueDragActive) {
-                                            if (_pendingQueueDragStart !=
-                                                null) {
-                                              final totalDy =
-                                                  details.globalPosition.dy -
-                                                      _pendingQueueDragStart!
-                                                          .globalPosition.dy;
-                                              if (totalDy < -2.0 ||
-                                                  details.delta.dy < -1.0) {
-                                                _isQueueDragActive = true;
-                                                widget.onQueueDragStart!(
-                                                    _pendingQueueDragStart!);
-                                                widget.onQueueDragUpdate!(
-                                                    details);
-                                              }
-                                            }
-                                            return;
-                                          }
-                                          widget.onQueueDragUpdate!(details);
-                                        },
-                              onVerticalDragEnd: widget.onQueueDragEnd == null
-                                  ? null
-                                  : (details) {
-                                      if (_isQueueDragActive) {
-                                        widget.onQueueDragEnd!(details);
-                                      }
-                                      _isQueueDragActive = false;
-                                      _pendingQueueDragStart = null;
-                                    },
-                              onVerticalDragCancel: () {
-                                if (_isQueueDragActive &&
-                                    widget.onQueueDragEnd != null) {
-                                  widget.onQueueDragEnd!(DragEndDetails());
-                                }
-                                _isQueueDragActive = false;
-                                _pendingQueueDragStart = null;
-                              },
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SizedBox(height: _sp(16)),
-
-                                  // Progress bar
-                                  StreamBuilderWidget(
-                                    screenWidth: widget.screenWidth,
-                                  ),
-
-                                  // Controls (Prev, Play/Pause, Next)
-                                  Padding(
-                                    padding: EdgeInsets.symmetric(
-                                        horizontal: widget.screenWidth * 0.13),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceAround,
-                                      children: [
-                                        IconButton(
-                                          iconSize: 40,
-                                          onPressed: () {
-                                            context
-                                                .read<SongstreamBloc>()
-                                                .add(PlayPreviousSongEvent());
+                              GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onVerticalDragStart:
+                                    widget.onQueueDragStart == null
+                                        ? null
+                                        : (details) {
+                                            _isQueueDragActive = false;
+                                            _pendingQueueDragStart = details;
                                           },
-                                          icon: const Icon(
-                                              CupertinoIcons.backward_fill),
-                                        ),
-                                        SizedBox(
-                                          height: 80,
-                                          width: 80,
-                                          child: FittedBox(
-                                            fit: BoxFit.fill,
-                                            child: Player(
-                                              songData: _currentSong,
-                                              songIndex: widget.songIndex,
-                                              screenSize: widget.screenSize,
-                                              route: widget.route,
-                                              isPlaylist: widget.isPlaylist,
+                                onVerticalDragUpdate:
+                                    widget.onQueueDragUpdate == null
+                                        ? null
+                                        : (details) {
+                                            if (!_isQueueDragActive) {
+                                              if (_pendingQueueDragStart !=
+                                                  null) {
+                                                final totalDy =
+                                                    details.globalPosition.dy -
+                                                        _pendingQueueDragStart!
+                                                            .globalPosition.dy;
+                                                if (totalDy < -2.0 ||
+                                                    details.delta.dy < -1.0) {
+                                                  _isQueueDragActive = true;
+                                                  widget.onQueueDragStart!(
+                                                      _pendingQueueDragStart!);
+                                                  widget.onQueueDragUpdate!(
+                                                      details);
+                                                }
+                                              }
+                                              return;
+                                            }
+                                            widget.onQueueDragUpdate!(details);
+                                          },
+                                onVerticalDragEnd: widget.onQueueDragEnd == null
+                                    ? null
+                                    : (details) {
+                                        if (_isQueueDragActive) {
+                                          widget.onQueueDragEnd!(details);
+                                        }
+                                        _isQueueDragActive = false;
+                                        _pendingQueueDragStart = null;
+                                      },
+                                onVerticalDragCancel: () {
+                                  if (_isQueueDragActive &&
+                                      widget.onQueueDragEnd != null) {
+                                    widget.onQueueDragEnd!(DragEndDetails());
+                                  }
+                                  _isQueueDragActive = false;
+                                  _pendingQueueDragStart = null;
+                                },
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(height: _sp(16)),
+
+                                    // Progress bar
+                                    StreamBuilderWidget(
+                                      screenWidth: widget.screenWidth,
+                                    ),
+
+                                    // Controls (Prev, Play/Pause, Next)
+                                    Padding(
+                                      padding: EdgeInsets.symmetric(
+                                          horizontal: widget.screenWidth * 0.13),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceAround,
+                                        children: [
+                                          IconButton(
+                                            iconSize: 40,
+                                            onPressed: () {
+                                              context
+                                                  .read<SongstreamBloc>()
+                                                  .add(PlayPreviousSongEvent());
+                                            },
+                                            icon: const Icon(
+                                                CupertinoIcons.backward_fill),
+                                          ),
+                                          SizedBox(
+                                            height: 80,
+                                            width: 80,
+                                            child: FittedBox(
+                                              fit: BoxFit.fill,
+                                              child: Player(
+                                                songData: _currentSong,
+                                                songIndex: widget.songIndex,
+                                                screenSize: widget.screenSize,
+                                                route: widget.route,
+                                                isPlaylist: widget.isPlaylist,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        IconButton(
-                                          iconSize: 40,
-                                          onPressed: () {
-                                            context
-                                                .read<SongstreamBloc>()
-                                                .add(PlayNextSongEvent());
-                                          },
-                                          icon: const Icon(
-                                              CupertinoIcons.forward_fill),
-                                        ),
-                                      ],
+                                          IconButton(
+                                            iconSize: 40,
+                                            onPressed: () {
+                                              context
+                                                  .read<SongstreamBloc>()
+                                                  .add(PlayNextSongEvent());
+                                            },
+                                            icon: const Icon(
+                                                CupertinoIcons.forward_fill),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
 
-                                  // Controls -> volume slider
-                                  SizedBox(height: _sp(22)),
+                                    // Controls -> volume slider
+                                    SizedBox(height: _sp(22)),
 
-                                  // Volume Slider
-                                  VolumeSlider(screenWidth: widget.screenWidth),
+                                    // Volume Slider
+                                    VolumeSlider(screenWidth: widget.screenWidth),
 
-                                  // Volume -> bottom actions
-                                  SizedBox(height: _sp(18)),
+                                    // Volume -> bottom actions
+                                    SizedBox(height: _sp(18)),
 
-                                  // Bottom Action Buttons (same layout as
-                                  // audio player)
-                                  _buildBottomActionButtons(context),
+                                    // Bottom Action Buttons (same layout as
+                                    // audio player)
+                                    _buildBottomActionButtons(context),
 
-                                  // Bottom grab pill (tap opens up next bottom sheet)
-                                  _buildBottomGrabPill(context),
-                                ],
+                                    // Bottom grab pill (tap opens up next bottom sheet)
+                                    _buildBottomGrabPill(context),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
 
-                      // Lock button overlay  always on top
-                      Positioned(
-                        top: 30,
-                        right: 16,
-                        child: _buildLockButton(isLocked),
-                      ),
-                    ],
-                  );
-                },
+                        // Lock button overlay  always on top
+                        Positioned(
+                          top: 30,
+                          right: 16,
+                          child: _buildLockButton(isLocked),
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
           ],
@@ -585,7 +636,7 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
     );
   }
 
-  // Lock Button — tappable even when screen is locked
+  // Lock Button â€” tappable even when screen is locked
   Widget _buildLockButton(bool isLocked) {
     final onSurface = Theme.of(context).colorScheme.onSurface;
     return GestureDetector(
@@ -940,7 +991,7 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
                   duration: const Duration(milliseconds: 250),
                   curve: Curves.easeOutCubic,
                   padding: const EdgeInsets.symmetric(vertical: 10.0),
-                  child: line.text == '♪'
+                  child: line.text == 'â™ª'
                       ? Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -1182,13 +1233,16 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
-        return BlocProvider.value(
-          value: context.read<LyricsBloc>(),
-          child: _LyricsSourceSheet(
-            onSyncTap: () {
-              Navigator.of(sheetCtx).pop();
-              _showSyncOffsetDialog(context);
-            },
+        return Theme(
+          data: _lyricsSheetTheme(sheetCtx),
+          child: BlocProvider.value(
+            value: context.read<LyricsBloc>(),
+            child: _LyricsSourceSheet(
+              onSyncTap: () {
+                Navigator.of(sheetCtx).pop();
+                _showSyncOffsetDialog(context);
+              },
+            ),
           ),
         );
       },
@@ -1241,9 +1295,21 @@ class _LyricsSourceSheet extends StatelessWidget {
         filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
         child: Container(
           padding: const EdgeInsets.fromLTRB(24, 14, 24, 32),
-          color: isDark
-              ? Colors.black.withValues(alpha: 0.85)
-              : theme.scaffoldBackgroundColor.withValues(alpha: 0.93),
+          decoration: BoxDecoration(
+            color: isDark
+                ? const Color(0xFF141416).withValues(alpha: 0.78)
+                : Colors.white.withValues(alpha: 0.78),
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(22)),
+            border: Border(
+              top: BorderSide(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.14)
+                    : Colors.black.withValues(alpha: 0.08),
+                width: 0.6,
+              ),
+            ),
+          ),
           child: SafeArea(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1580,14 +1646,26 @@ class _LyricsSyncTimerSheetState extends State<_LyricsSyncTimerSheet> {
         : '${offsetSec > 0 ? "+" : ""}${offsetSec.toStringAsFixed(1)}s';
 
     return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
         child: Container(
           padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
-          color: isDark
-              ? Colors.black.withValues(alpha: 0.88)
-              : theme.scaffoldBackgroundColor.withValues(alpha: 0.94),
+          decoration: BoxDecoration(
+            color: isDark
+                ? const Color(0xFF141416).withValues(alpha: 0.78)
+                : Colors.white.withValues(alpha: 0.78),
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(22)),
+            border: Border(
+              top: BorderSide(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.14)
+                    : Colors.black.withValues(alpha: 0.08),
+                width: 0.6,
+              ),
+            ),
+          ),
           child: SafeArea(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1791,7 +1869,7 @@ class _LyricsSyncTimerSheetState extends State<_LyricsSyncTimerSheet> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'Tap − if lyrics appear ahead of vocals · Tap + if lyrics appear late',
+                  'Tap âˆ’ if lyrics appear ahead of vocals Â· Tap + if lyrics appear late',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 11.5,

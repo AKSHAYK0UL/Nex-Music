@@ -345,6 +345,13 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
   void _showMoreOptions(
       BuildContext context, Songmodel songData, double screenSize,
       {GlobalKey? buttonKey}) {
+    final theme = Theme.of(context);
+    final menuTheme = theme.brightness == Brightness.light
+        ? theme.copyWith(
+            iconTheme: theme.iconTheme.copyWith(color: Colors.black87),
+          )
+        : theme;
+
     //  Find the button's position and size
     final keyToUse = buttonKey ?? _menuButtonKey;
     final RenderBox? renderBox =
@@ -417,19 +424,22 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       maxHeight: maxHeight,
                     ),
                     // Material wrapper ensures shadow and proper rendering
-                    child: Material(
-                      color: Colors.transparent,
-                      child: SingleChildScrollView(
-                        // Allows scrolling if the menu is too tall for the remaining screen space
-                        child: SongOptionsMenu(
-                          songData: songData,
-                          screenSize: screenSize,
-                          tabRouteENUM: TabRouteENUM.other,
-                          menuType: SongMenuType.audioPlayer,
-                          onTimerTap: () {
-                            Navigator.of(context).pop();
-                            _showSleepTimerDialog(context); // Show timer
-                          },
+                    child: Theme(
+                      data: menuTheme,
+                      child: Material(
+                        color: Colors.transparent,
+                        child: SingleChildScrollView(
+                          // Allows scrolling if the menu is too tall for the remaining screen space
+                          child: SongOptionsMenu(
+                            songData: songData,
+                            screenSize: screenSize,
+                            tabRouteENUM: TabRouteENUM.other,
+                            menuType: SongMenuType.audioPlayer,
+                            onTimerTap: () {
+                              Navigator.of(context).pop();
+                              _showSleepTimerDialog(context); // Show timer
+                            },
+                          ),
                         ),
                       ),
                     ),
