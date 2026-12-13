@@ -41,7 +41,8 @@ class _SleepTimerWidgetState extends State<SleepTimerWidget> {
             height: 300,
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.92),
+              color:
+                  Theme.of(context).colorScheme.surface.withValues(alpha: 0.92),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.2),
@@ -140,7 +141,8 @@ class _SleepTimerWidgetState extends State<SleepTimerWidget> {
             width: 300,
             height: 300,
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.92),
+              color:
+                  Theme.of(context).colorScheme.surface.withValues(alpha: 0.92),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.2),

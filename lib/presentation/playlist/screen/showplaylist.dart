@@ -227,10 +227,12 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
                 leadingWidth: 50,
                 leading: Padding(
                   padding: const EdgeInsets.only(left: 8),
-                  child: _GlassIconButton(
-                    icon: CupertinoIcons.chevron_back,
-                    tooltip: 'Back',
-                    onPressed: () => context.pop(),
+                  child: Center(
+                    child: _GlassIconButton(
+                      icon: CupertinoIcons.chevron_back,
+                      tooltip: 'Back',
+                      onPressed: () => context.pop(),
+                    ),
                   ),
                 ),
 
