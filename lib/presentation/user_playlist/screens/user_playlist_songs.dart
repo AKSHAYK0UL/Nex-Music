@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -111,8 +113,6 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context);
     final expandedHeight = screenSize.height * 0.45;
-    final Color kPrimaryPink = const Color(0xFFFF2D55);
-
     final currentState = context.watch<ss.SongstreamBloc>().state;
     double bottomPadding = (currentState is ss.PausedState ||
             currentState is ss.PlayingState ||
@@ -165,56 +165,58 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                     stretch: true,
                     elevation: 0,
                     scrolledUnderElevation: 0,
-                    systemOverlayStyle: SystemUiOverlayStyle.dark,
-                    leading: GestureDetector(
-                      onTap: () {
-                        if (context.canPop()) {
-                          context.pop();
-                        } else {
-                          Navigator.of(context).pop();
-                        }
-                      },
-                      child: Container(
-                        color: Colors.transparent,
-                        child: Icon(
-                          CupertinoIcons.chevron_back,
-                          color: kPrimaryPink,
-                          size: 28,
+                    systemOverlayStyle: SystemUiOverlayStyle.light,
+                    leadingWidth: 50,
+                    leading: Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Center(
+                        child: _PlaylistGlassIconButton(
+                          icon: CupertinoIcons.chevron_back,
+                          tooltip: 'Back',
+                          onPressed: () {
+                            if (context.canPop()) {
+                              context.pop();
+                            } else {
+                              Navigator.of(context).pop();
+                            }
+                          },
                         ),
                       ),
                     ),
                     title: AnimatedOpacity(
                       duration: const Duration(milliseconds: 200),
                       opacity: _isCollapsed ? 1.0 : 0.0,
-                      child: Text(
-                        _playlistName,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Text(
+                          _playlistName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
                     centerTitle: true,
                     actions: [
-                      IconButton(
-                        onPressed: () async {
-                          // await Share.share(
-                          //     "Check out my playlist: $_playlistName");
-                          await SharePlus.instance.share(
-                            ShareParams(
-                              title: _playlistName,
-                              text: "Check out my playlist: $_playlistName",
-                            ),
-                          );
-                        },
-                        icon: Icon(
-                          CupertinoIcons.share,
-                          color: kPrimaryPink,
-                          size: 24,
+                      Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: _PlaylistGlassIconButton(
+                          icon: CupertinoIcons.share,
+                          tooltip: 'Share',
+                          onPressed: () async {
+                            await SharePlus.instance.share(
+                              ShareParams(
+                                title: _playlistName,
+                                text: "Check out my playlist: $_playlistName",
+                              ),
+                            );
+                          },
                         ),
                       ),
-                      const SizedBox(width: 8),
                     ],
                     flexibleSpace: FlexibleSpaceBar(
                       stretchModes: const [
@@ -291,7 +293,7 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                                     style: const TextStyle(
                                       fontFamily: 'System',
                                       color: Colors.white,
-                                      fontSize: 28,
+                                      fontSize: 24,
                                       fontWeight: FontWeight.bold,
                                       letterSpacing: 0.3,
                                     ),
@@ -310,110 +312,91 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                                 ),
                                 Padding(
                                   padding:
-                                      const EdgeInsets.fromLTRB(15, 0, 15, 10),
+                                      const EdgeInsets.fromLTRB(20, 16, 20, 16),
                                   child: Row(
                                     mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
+                                        MainAxisAlignment.center,
                                     children: [
-                                      GestureDetector(
-                                        onTap: () =>
+                                      _PlaylistGlassIconButton(
+                                        icon: CupertinoIcons.delete,
+                                        tooltip: 'Delete playlist',
+                                        iconColor: Colors.red,
+                                        bubbleSize: 42,
+                                        onPressed: () =>
                                             _showDeleteConfirmation(context),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(8),
-                                          decoration: BoxDecoration(
-                                            color: Colors.red
-                                                .withValues(alpha: 0.2),
-                                            shape: BoxShape.circle,
+                                      ),
+                                      const SizedBox(width: 18),
+                                      Container(
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(30),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Colors.black
+                                                  .withValues(alpha: 0.2),
+                                              blurRadius: 14,
+                                              offset: const Offset(0, 5),
+                                            ),
+                                          ],
+                                        ),
+                                        child: TextButton.icon(
+                                          onPressed: () {
+                                            if (_playlistSongs.isEmpty) return;
+                                            context
+                                                .read<ss.SongstreamBloc>()
+                                                .add(
+                                                  ss.PlaySongFromPlaylistEvent(
+                                                    songData:
+                                                        _playlistSongs.first,
+                                                    songIndex: 0,
+                                                    playlistSongs:
+                                                        _playlistSongs,
+                                                  ),
+                                                );
+                                          },
+                                          icon: const Icon(
+                                            CupertinoIcons.play_fill,
+                                            size: 19,
                                           ),
-                                          child: const Icon(
-                                            CupertinoIcons.delete,
-                                            color: Colors.red,
-                                            size: 24,
+                                          label: const Text(
+                                            'Play',
+                                            style: TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: Colors.black,
+                                            backgroundColor: Colors.white,
+                                            minimumSize: const Size(120, 44),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 30),
+                                            shape: const StadiumBorder(),
                                           ),
                                         ),
                                       ),
-                                      Row(
-                                        children: [
-                                          GestureDetector(
-                                            onTap: () {
-                                              if (_playlistSongs.isNotEmpty) {
-                                                final shuffled =
-                                                    List<Songmodel>.from(
-                                                        _playlistSongs)
-                                                      ..shuffle();
-                                                context
-                                                    .read<ss.SongstreamBloc>()
-                                                    .add(
-                                                      ss.PlaySongFromPlaylistEvent(
-                                                        songData:
-                                                            shuffled.first,
-                                                        songIndex: 0,
-                                                        playlistSongs: shuffled,
-                                                      ),
-                                                    );
-                                                showSnackbar(context,
-                                                    "Shuffling $_playlistName");
-                                              }
-                                            },
-                                            child: Container(
-                                              height: 50,
-                                              width: 50,
-                                              decoration: BoxDecoration(
-                                                color: Colors.white
-                                                    .withValues(alpha: 0.2),
-                                                shape: BoxShape.circle,
-                                              ),
-                                              child: const Icon(
-                                                CupertinoIcons.shuffle,
-                                                color: Colors.white,
-                                                size: 22,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 16),
-                                          GestureDetector(
-                                            onTap: () {
-                                              if (_playlistSongs.isNotEmpty) {
-                                                context
-                                                    .read<ss.SongstreamBloc>()
-                                                    .add(
-                                                      ss.PlaySongFromPlaylistEvent(
-                                                        songData: _playlistSongs
-                                                            .first,
-                                                        songIndex: 0,
-                                                        playlistSongs:
-                                                            _playlistSongs,
-                                                      ),
-                                                    );
-                                              }
-                                            },
-                                            child: Container(
-                                              height: 56,
-                                              width: 56,
-                                              decoration: BoxDecoration(
-                                                color: kPrimaryPink,
-                                                shape: BoxShape.circle,
-                                                boxShadow: [
-                                                  BoxShadow(
-                                                    color: kPrimaryPink
-                                                        .withValues(alpha: 0.4),
-                                                    blurRadius: 15,
-                                                    offset: const Offset(0, 5),
-                                                  )
-                                                ],
-                                              ),
-                                              child: const Padding(
-                                                padding:
-                                                    EdgeInsets.only(left: 4.0),
-                                                child: Icon(
-                                                  CupertinoIcons.play_fill,
-                                                  color: Colors.white,
-                                                  size: 30,
+                                      const SizedBox(width: 18),
+                                      _PlaylistGlassIconButton(
+                                        icon: CupertinoIcons.shuffle,
+                                        tooltip: 'Shuffle',
+                                        bubbleSize: 42,
+                                        onPressed: () {
+                                          if (_playlistSongs.isEmpty) return;
+                                          final shuffled =
+                                              List<Songmodel>.from(
+                                                  _playlistSongs)
+                                                ..shuffle();
+                                          context
+                                              .read<ss.SongstreamBloc>()
+                                              .add(
+                                                ss.PlaySongFromPlaylistEvent(
+                                                  songData: shuffled.first,
+                                                  songIndex: 0,
+                                                  playlistSongs: shuffled,
                                                 ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
+                                              );
+                                          showSnackbar(context, 'Shuffling...');
+                                        },
                                       ),
                                     ],
                                   ),
@@ -458,6 +441,50 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
             },
           );
         },
+      ),
+    );
+  }
+}
+
+class _PlaylistGlassIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final Color iconColor;
+  final double bubbleSize;
+
+  const _PlaylistGlassIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.iconColor = Colors.white,
+    this.bubbleSize = 38,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        onTap: onPressed,
+        child: ClipOval(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+            child: Container(
+              width: bubbleSize,
+              height: bubbleSize,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.14),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.32),
+                  width: 0.8,
+                ),
+              ),
+              child: Icon(icon, color: iconColor, size: 18),
+            ),
+          ),
+        ),
       ),
     );
   }
