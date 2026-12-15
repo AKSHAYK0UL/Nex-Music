@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:ui';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -64,9 +64,11 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
   bool _initialScrollDone = false;
   Timer? _userScrollTimer;
   StreamSubscription<Duration>? _seekSubscription;
+  StreamSubscription<Duration>? _positionSubscription;
   Duration _syncOffset = Duration.zero;
   late Songmodel _currentSong;
   final ValueNotifier<bool> _isLocked = ValueNotifier(false);
+  final ValueNotifier<int> _activeIndexNotifier = ValueNotifier<int>(-1);
 
   bool _isQueueDragActive = false;
   DragStartDetails? _pendingQueueDragStart;
@@ -115,8 +117,11 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
           );
           if (activeIndex >= 0) {
             _lastActiveIndex = activeIndex;
+            _activeIndexNotifier.value = activeIndex;
             _scrollToActiveLine(activeIndex, instant: true);
             _initialScrollDone = true;
+          } else {
+            _activeIndexNotifier.value = -1;
           }
         }
       });
@@ -174,12 +179,24 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
           offset: _syncOffset,
         );
         _lastActiveIndex = activeIndex;
+        _activeIndexNotifier.value = activeIndex;
         if (activeIndex >= 0) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             _scrollToActiveLine(activeIndex, instant: false);
           });
         }
       }
+    });
+
+    // Update active lyric line ONLY when the active index actually changes,
+    // avoiding 5x/sec full-list rebuilds on every position tick.
+    _positionSubscription =
+        songstreamBloc.songPosition?.listen((currentPosition) {
+      if (!mounted) return;
+      if (widget.isLyricsVisible != null && !widget.isLyricsVisible!.value) {
+        return;
+      }
+      _syncLyricsForPosition(currentPosition, lyricsBloc.state);
     });
 
     // Auto-scroll immediately to currently playing line on screen open
@@ -196,11 +213,51 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
         );
         if (activeIndex >= 0) {
           _lastActiveIndex = activeIndex;
+          _activeIndexNotifier.value = activeIndex;
           _scrollToActiveLine(activeIndex, instant: true);
           _initialScrollDone = true;
         }
       }
     });
+  }
+
+  void _syncLyricsForPosition(
+      Duration currentPosition, LyricsState lyricsState) {
+    if (lyricsState is! LyricsLoadedState) return;
+    if (!lyricsState.isSyncEnabled || !lyricsState.lyricModel.hasSyncedLyrics) {
+      return;
+    }
+    final lines = lyricsState.lyricModel.syncedLyrics;
+    final activeIndex = LyricModel.findActiveLineIndex(
+      lines,
+      currentPosition,
+      offset: _syncOffset,
+    );
+    if (activeIndex == _lastActiveIndex) return;
+
+    _lastActiveIndex = activeIndex;
+    _activeIndexNotifier.value = activeIndex;
+    if (activeIndex >= 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scrollToActiveLine(activeIndex, instant: !_initialScrollDone);
+        _initialScrollDone = true;
+      });
+    } else if (lines.isNotEmpty &&
+        (currentPosition + _syncOffset) < lines.first.timestamp) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _scrollController.hasClients &&
+            _scrollController.offset > 0 &&
+            !_userIsScrolling) {
+          _scrollController.animateTo(
+            0,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      });
+    }
   }
 
   @override
@@ -224,6 +281,7 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
       setState(() {
         _currentSong = activeSong;
         _lastActiveIndex = -1;
+        _activeIndexNotifier.value = -1;
         _initialScrollDone = false;
         _syncOffset = HiveDataBaseSingleton.instance
             .getLyricSyncOffset(activeSong.vId, LyricsSource.ytMusic.name);
@@ -248,9 +306,11 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
   void dispose() {
     widget.isLyricsVisible?.removeListener(_onVisibilityChanged);
     _seekSubscription?.cancel();
+    _positionSubscription?.cancel();
     _userScrollTimer?.cancel();
     _scrollController.dispose();
     _isLocked.dispose();
+    _activeIndexNotifier.dispose();
     super.dispose();
   }
 
@@ -313,10 +373,13 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
           child: _LyricsSyncTimerSheet(
             initialOffset: initialOffset,
             onOffsetChanged: (newOffset) {
-              // Live update local state so lyrics scroll in real time.
-              setState(() {
-                _syncOffset = newOffset;
-              });
+              // Live update local offset and resync active line without rebuilding the page.
+              _syncOffset = newOffset;
+              _lastActiveIndex = -999;
+              _syncLyricsForPosition(
+                context.read<SongstreamBloc>().currentPosition,
+                lyricsBloc.state,
+              );
             },
             onDone: (finalOffset) {
               donePressed = true;
@@ -333,9 +396,12 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
     ).then((_) {
       // If user dismissed sheet without tapping Done, revert live preview to saved offset
       if (!donePressed && mounted) {
-        setState(() {
-          _syncOffset = initialOffset;
-        });
+        _syncOffset = initialOffset;
+        _lastActiveIndex = -999;
+        _syncLyricsForPosition(
+          context.read<SongstreamBloc>().currentPosition,
+          lyricsBloc.state,
+        );
       }
     });
   }
@@ -385,6 +451,7 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
           setState(() {
             _currentSong = newSong!;
             _lastActiveIndex = -1;
+            _activeIndexNotifier.value = -1;
             _initialScrollDone = false;
             _syncOffset = HiveDataBaseSingleton.instance
                 .getLyricSyncOffset(newSong.vId, LyricsSource.ytMusic.name);
@@ -416,9 +483,12 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
         },
         listener: (context, state) {
           if (state is LyricsLoadedState && mounted) {
-            setState(() {
-              _syncOffset = state.syncOffset;
-            });
+            _syncOffset = state.syncOffset;
+            _lastActiveIndex = -999;
+            _syncLyricsForPosition(
+              context.read<SongstreamBloc>().currentPosition,
+              state,
+            );
           }
         },
         child: Stack(
@@ -440,8 +510,22 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
               left: 0,
               right: 0,
               bottom: 0,
-              child: AudioPlayerFrostedBottomOverlay(
-                height: widget.screenSize * 0.5,
+              height: widget.screenSize * 0.5,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: 0.18),
+                        Colors.black.withValues(alpha: 0.42),
+                      ],
+                      stops: const [0.0, 0.5, 1.0],
+                    ),
+                  ),
+                ),
               ),
             ),
 
@@ -483,7 +567,8 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
                             children: [
                               _buildTopGrabHandle(),
 
-                              _buildTopHeader(context, _currentSong, highResUrl),
+                              _buildTopHeader(
+                                  context, _currentSong, highResUrl),
 
                               // Lyrics Area with Blur / Fade ShaderMask on top and bottom lines
                               Expanded(
@@ -499,30 +584,30 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
                                             _isQueueDragActive = false;
                                             _pendingQueueDragStart = details;
                                           },
-                                onVerticalDragUpdate:
-                                    widget.onQueueDragUpdate == null
-                                        ? null
-                                        : (details) {
-                                            if (!_isQueueDragActive) {
-                                              if (_pendingQueueDragStart !=
-                                                  null) {
-                                                final totalDy =
-                                                    details.globalPosition.dy -
-                                                        _pendingQueueDragStart!
-                                                            .globalPosition.dy;
-                                                if (totalDy < -2.0 ||
-                                                    details.delta.dy < -1.0) {
-                                                  _isQueueDragActive = true;
-                                                  widget.onQueueDragStart!(
-                                                      _pendingQueueDragStart!);
-                                                  widget.onQueueDragUpdate!(
-                                                      details);
-                                                }
-                                              }
-                                              return;
+                                onVerticalDragUpdate: widget
+                                            .onQueueDragUpdate ==
+                                        null
+                                    ? null
+                                    : (details) {
+                                        if (!_isQueueDragActive) {
+                                          if (_pendingQueueDragStart != null) {
+                                            final totalDy =
+                                                details.globalPosition.dy -
+                                                    _pendingQueueDragStart!
+                                                        .globalPosition.dy;
+                                            if (totalDy < -2.0 ||
+                                                details.delta.dy < -1.0) {
+                                              _isQueueDragActive = true;
+                                              widget.onQueueDragStart!(
+                                                  _pendingQueueDragStart!);
+                                              widget
+                                                  .onQueueDragUpdate!(details);
                                             }
-                                            widget.onQueueDragUpdate!(details);
-                                          },
+                                          }
+                                          return;
+                                        }
+                                        widget.onQueueDragUpdate!(details);
+                                      },
                                 onVerticalDragEnd: widget.onQueueDragEnd == null
                                     ? null
                                     : (details) {
@@ -553,7 +638,8 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
                                     // Controls (Prev, Play/Pause, Next)
                                     Padding(
                                       padding: EdgeInsets.symmetric(
-                                          horizontal: widget.screenWidth * 0.13),
+                                          horizontal:
+                                              widget.screenWidth * 0.13),
                                       child: Row(
                                         mainAxisAlignment:
                                             MainAxisAlignment.spaceAround,
@@ -600,7 +686,8 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
                                     SizedBox(height: _sp(22)),
 
                                     // Volume Slider
-                                    VolumeSlider(screenWidth: widget.screenWidth),
+                                    VolumeSlider(
+                                        screenWidth: widget.screenWidth),
 
                                     // Volume -> bottom actions
                                     SizedBox(height: _sp(18)),
@@ -860,6 +947,7 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
               );
               if (idx >= 0) {
                 _lastActiveIndex = idx;
+                _activeIndexNotifier.value = idx;
                 _scrollToActiveLine(idx, instant: true);
                 _initialScrollDone = true;
               }
@@ -897,9 +985,7 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
                   _userScrollTimer?.cancel();
                   _userScrollTimer = Timer(const Duration(seconds: 3), () {
                     if (mounted) {
-                      setState(() {
-                        _userIsScrolling = false;
-                      });
+                      _userIsScrolling = false;
                       if (_lastActiveIndex >= 0) {
                         _scrollToActiveLine(_lastActiveIndex);
                       }
@@ -918,153 +1004,49 @@ class _MusicLyricsViewState extends State<MusicLyricsView> {
     );
   }
 
-  // Synced Lyrics List - Fully rendered with SingleChildScrollView
+  // Synced Lyrics List - Static tree where only changing lines repaint
   Widget _buildSyncedLyricsList(List<LyricLine> lines, bool isDark) {
-    final streamBloc = context.read<SongstreamBloc>();
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final currentPos = context.read<SongstreamBloc>().currentPosition;
+    final initialActive = LyricModel.findActiveLineIndex(
+      lines,
+      currentPos,
+      offset: _syncOffset,
+    );
+    if (_activeIndexNotifier.value != initialActive) {
+      _activeIndexNotifier.value = initialActive;
+      _lastActiveIndex = initialActive;
+    }
 
-    return StreamBuilder<Duration>(
-      initialData: streamBloc.currentPosition,
-      stream: streamBloc.songPosition,
-      builder: (context, snapshot) {
-        final currentPosition = snapshot.data ?? Duration.zero;
+    return RepaintBoundary(
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 30.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: List.generate(lines.length, (index) {
+            final line = lines[index];
+            _lineKeys[index] ??= GlobalKey();
 
-        // Find active line index using fast binary search with user offset applied
-        final activeIndex = LyricModel.findActiveLineIndex(
-          lines,
-          currentPosition,
-          offset: _syncOffset,
-        );
-
-        // Trigger auto-scroll on line change or intro
-        if (activeIndex != _lastActiveIndex) {
-          _lastActiveIndex = activeIndex;
-          if (activeIndex >= 0) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              _scrollToActiveLine(activeIndex, instant: !_initialScrollDone);
-              _initialScrollDone = true;
-            });
-          } else if (lines.isNotEmpty &&
-              (currentPosition + _syncOffset) < lines.first.timestamp) {
-            // Intro before first line: ensure scroll is at top
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (_scrollController.hasClients &&
-                  _scrollController.offset > 0 &&
-                  !_userIsScrolling) {
-                _scrollController.animateTo(
-                  0,
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeOutCubic,
-                );
-              }
-            });
-          }
-        }
-
-        final onSurface = Theme.of(context).colorScheme.onSurface;
-
-        return SingleChildScrollView(
-          controller: _scrollController,
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 30.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: List.generate(lines.length, (index) {
-              final line = lines[index];
-              final isActive = index == activeIndex;
-              final isPast = activeIndex >= 0
-                  ? index < activeIndex
-                  : (line.endTime ?? line.timestamp) <=
-                      (currentPosition + _syncOffset);
-
-              _lineKeys[index] ??= GlobalKey();
-
-              return GestureDetector(
-                key: _lineKeys[index],
-                onTap: () {
-                  _userScrollTimer?.cancel();
-                  _userIsScrolling = false;
-                  context.read<SongstreamBloc>().add(
-                        SeekToEvent(position: line.timestamp),
-                      );
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeOutCubic,
-                  padding: const EdgeInsets.symmetric(vertical: 10.0),
-                  child: line.text == 'â™ª'
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              CupertinoIcons.music_note,
-                              size: isActive ? 24 : 18,
-                              color: isActive
-                                  ? (isDark ? Colors.white : onSurface)
-                                  : (isDark
-                                      ? Colors.white.withValues(
-                                          alpha: isPast ? 0.35 : 0.45,
-                                        )
-                                      : onSurface.withValues(
-                                          alpha: isPast ? 0.35 : 0.45,
-                                        )),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Instrumental',
-                              style: TextStyle(
-                                color: isActive
-                                    ? (isDark ? Colors.white : onSurface)
-                                    : (isDark
-                                        ? Colors.white.withValues(
-                                            alpha: isPast ? 0.35 : 0.45,
-                                          )
-                                        : onSurface.withValues(
-                                            alpha: isPast ? 0.35 : 0.45,
-                                          )),
-                                fontSize: isActive ? 22 : 17,
-                                fontWeight: isActive
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                fontStyle: FontStyle.italic,
-                              ),
-                            ),
-                          ],
-                        )
-                      : Text(
-                          line.text,
-                          style: TextStyle(
-                            color: isActive
-                                ? (isDark ? Colors.white : onSurface)
-                                : (isDark
-                                    ? Colors.white.withValues(
-                                        alpha: isPast ? 0.35 : 0.45,
-                                      )
-                                    : onSurface.withValues(
-                                        alpha: isPast ? 0.35 : 0.45,
-                                      )),
-                            fontSize: isActive ? 28 : 22,
-                            fontWeight:
-                                isActive ? FontWeight.w800 : FontWeight.w600,
-                            letterSpacing: -0.5,
-                            height: 1.3,
-                            shadows: isActive
-                                ? [
-                                    Shadow(
-                                      color: isDark
-                                          ? Colors.white.withValues(alpha: 0.35)
-                                          : Colors.red.withValues(alpha: 0.25),
-                                      blurRadius: 16,
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                        ),
-                ),
-              );
-            }),
-          ),
-        );
-      },
+            return _SyncedLyricLineTile(
+              key: _lineKeys[index],
+              line: line,
+              index: index,
+              activeIndexNotifier: _activeIndexNotifier,
+              onSurface: onSurface,
+              isDark: isDark,
+              onTap: () {
+                _userScrollTimer?.cancel();
+                _userIsScrolling = false;
+                context.read<SongstreamBloc>().add(
+                      SeekToEvent(position: line.timestamp),
+                    );
+              },
+            );
+          }),
+        ),
+      ),
     );
   }
 
@@ -1291,182 +1273,178 @@ class _LyricsSourceSheet extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(24, 14, 24, 32),
-          decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xFF141416).withValues(alpha: 0.78)
-                : Colors.white.withValues(alpha: 0.78),
-            borderRadius:
-                const BorderRadius.vertical(top: Radius.circular(22)),
-            border: Border(
-              top: BorderSide(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.14)
-                    : Colors.black.withValues(alpha: 0.08),
-                width: 0.6,
-              ),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(24, 14, 24, 32),
+        decoration: BoxDecoration(
+          color: isDark
+              ? const Color(0xFF141416).withValues(alpha: 0.88)
+              : Colors.white.withValues(alpha: 0.90),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          border: Border(
+            top: BorderSide(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.14)
+                  : Colors.black.withValues(alpha: 0.08),
+              width: 0.6,
             ),
           ),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Drag handle
-                Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: onSurface.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(4),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Drag handle
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: onSurface.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // Title
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Lyrics Setting',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: onSurface,
+                    letterSpacing: -0.4,
                   ),
                 ),
-                const SizedBox(height: 18),
-
-                // Title
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Lyrics Setting',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: onSurface,
-                      letterSpacing: -0.4,
-                    ),
+              ),
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Switch between providers or adjust sync',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: onSurface.withValues(alpha: 0.5),
                   ),
                 ),
-                const SizedBox(height: 4),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Switch between providers or adjust sync',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: onSurface.withValues(alpha: 0.5),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
+              ),
+              const SizedBox(height: 20),
 
-                BlocBuilder<LyricsBloc, LyricsState>(
-                  builder: (context, state) {
-                    final isLoaded = state is LyricsLoadedState;
-                    final activeSource =
-                        isLoaded ? state.source : LyricsSource.ytMusic;
-                    final hasYt = isLoaded && state.hasYtLyrics;
-                    final hasLrc = isLoaded && state.hasLrclibLyrics;
-                    final hasSynced =
-                        isLoaded && state.lyricModel.hasSyncedLyrics;
-                    // Read active sync offset directly from bloc state.
-                    final currentSyncOffset =
-                        isLoaded ? state.syncOffset : Duration.zero;
+              BlocBuilder<LyricsBloc, LyricsState>(
+                builder: (context, state) {
+                  final isLoaded = state is LyricsLoadedState;
+                  final activeSource =
+                      isLoaded ? state.source : LyricsSource.ytMusic;
+                  final hasYt = isLoaded && state.hasYtLyrics;
+                  final hasLrc = isLoaded && state.hasLrclibLyrics;
+                  final hasSynced =
+                      isLoaded && state.lyricModel.hasSyncedLyrics;
+                  // Read active sync offset directly from bloc state.
+                  final currentSyncOffset =
+                      isLoaded ? state.syncOffset : Duration.zero;
 
-                    return Column(
-                      children: [
-                        //  YT Music Option
-                        _SourceTile(
-                          label: 'Nex Music',
-                          subtitle: hasYt
-                              ? (state.ytLyrics!.hasSyncedLyrics
-                                  ? 'Synced lyrics'
-                                  : 'Plain lyrics')
-                              : 'Not available for this song',
-                          icon: CupertinoIcons.play_circle_fill,
-                          isActive: activeSource == LyricsSource.ytMusic,
-                          isAvailable: hasYt,
-                          onTap: hasYt
-                              ? () {
-                                  context.read<LyricsBloc>().add(
-                                        const SwitchLyricsSourceEvent(
-                                            LyricsSource.ytMusic),
-                                      );
-                                  Navigator.of(context).pop();
-                                }
-                              : null,
-                        ),
-                        const SizedBox(height: 10),
-                        //  LRCLIB Option
-                        _SourceTile(
-                          label: 'LRCLIB',
-                          subtitle: hasLrc
-                              ? (state.lrclibLyrics!.hasSyncedLyrics
-                                  ? 'Synced lyrics'
-                                  : 'Plain lyrics')
-                              : 'Not available for this song',
-                          icon: CupertinoIcons.doc_text_fill,
-                          isActive: activeSource == LyricsSource.lrclib,
-                          isAvailable: hasLrc,
-                          onTap: hasLrc
-                              ? () {
-                                  context.read<LyricsBloc>().add(
-                                        const SwitchLyricsSourceEvent(
-                                            LyricsSource.lrclib),
-                                      );
-                                  Navigator.of(context).pop();
-                                }
-                              : null,
-                        ),
+                  return Column(
+                    children: [
+                      //  YT Music Option
+                      _SourceTile(
+                        label: 'Nex Music',
+                        subtitle: hasYt
+                            ? (state.ytLyrics!.hasSyncedLyrics
+                                ? 'Synced lyrics'
+                                : 'Plain lyrics')
+                            : 'Not available for this song',
+                        icon: CupertinoIcons.play_circle_fill,
+                        isActive: activeSource == LyricsSource.ytMusic,
+                        isAvailable: hasYt,
+                        onTap: hasYt
+                            ? () {
+                                context.read<LyricsBloc>().add(
+                                      const SwitchLyricsSourceEvent(
+                                          LyricsSource.ytMusic),
+                                    );
+                                Navigator.of(context).pop();
+                              }
+                            : null,
+                      ),
+                      const SizedBox(height: 10),
+                      //  LRCLIB Option
+                      _SourceTile(
+                        label: 'LRCLIB',
+                        subtitle: hasLrc
+                            ? (state.lrclibLyrics!.hasSyncedLyrics
+                                ? 'Synced lyrics'
+                                : 'Plain lyrics')
+                            : 'Not available for this song',
+                        icon: CupertinoIcons.doc_text_fill,
+                        isActive: activeSource == LyricsSource.lrclib,
+                        isAvailable: hasLrc,
+                        onTap: hasLrc
+                            ? () {
+                                context.read<LyricsBloc>().add(
+                                      const SwitchLyricsSourceEvent(
+                                          LyricsSource.lrclib),
+                                    );
+                                Navigator.of(context).pop();
+                              }
+                            : null,
+                      ),
 
-                        //  Sync Timer
-                        if (hasSynced) ...[
-                          const SizedBox(height: 14),
-                          const Divider(height: 1, thickness: 0.4)
-                        ],
-                        if (hasSynced)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Container(
-                              width: 42,
-                              height: 42,
-                              decoration: BoxDecoration(
-                                color: currentSyncOffset != Duration.zero
-                                    ? Colors.red.withValues(alpha: 0.18)
-                                    : onSurface.withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(
-                                CupertinoIcons.timer,
-                                size: 20,
-                                color: currentSyncOffset != Duration.zero
-                                    ? Colors.red
-                                    : onSurface.withValues(alpha: 0.7),
-                              ),
-                            ),
-                            title: Text(
-                              'Sync Timer',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: onSurface,
-                              ),
-                            ),
-                            subtitle: Text(
-                              currentSyncOffset == Duration.zero
-                                  ? 'Adjust timing if lyrics are early or late'
-                                  : 'Offset: ${currentSyncOffset.inMilliseconds > 0 ? '+' : ''}${(currentSyncOffset.inMilliseconds / 1000.0).toStringAsFixed(1)}s',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: currentSyncOffset != Duration.zero
-                                    ? Colors.red.withValues(alpha: 0.85)
-                                    : onSurface.withValues(alpha: 0.5),
-                              ),
-                            ),
-                            trailing: Icon(
-                              CupertinoIcons.chevron_right,
-                              size: 16,
-                              color: onSurface.withValues(alpha: 0.3),
-                            ),
-                            onTap: onSyncTap,
-                          ),
+                      //  Sync Timer
+                      if (hasSynced) ...[
+                        const SizedBox(height: 14),
+                        const Divider(height: 1, thickness: 0.4)
                       ],
-                    );
-                  },
-                ),
-              ],
-            ),
+                      if (hasSynced)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: currentSyncOffset != Duration.zero
+                                  ? Colors.red.withValues(alpha: 0.18)
+                                  : onSurface.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              CupertinoIcons.timer,
+                              size: 20,
+                              color: currentSyncOffset != Duration.zero
+                                  ? Colors.red
+                                  : onSurface.withValues(alpha: 0.7),
+                            ),
+                          ),
+                          title: Text(
+                            'Sync Timer',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: onSurface,
+                            ),
+                          ),
+                          subtitle: Text(
+                            currentSyncOffset == Duration.zero
+                                ? 'Adjust timing if lyrics are early or late'
+                                : 'Offset: ${currentSyncOffset.inMilliseconds > 0 ? '+' : ''}${(currentSyncOffset.inMilliseconds / 1000.0).toStringAsFixed(1)}s',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: currentSyncOffset != Duration.zero
+                                  ? Colors.red.withValues(alpha: 0.85)
+                                  : onSurface.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          trailing: Icon(
+                            CupertinoIcons.chevron_right,
+                            size: 16,
+                            color: onSurface.withValues(alpha: 0.3),
+                          ),
+                          onTap: onSyncTap,
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ],
           ),
         ),
       ),
@@ -1647,90 +1625,168 @@ class _LyricsSyncTimerSheetState extends State<_LyricsSyncTimerSheet> {
 
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
-          decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xFF141416).withValues(alpha: 0.78)
-                : Colors.white.withValues(alpha: 0.78),
-            borderRadius:
-                const BorderRadius.vertical(top: Radius.circular(22)),
-            border: Border(
-              top: BorderSide(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.14)
-                    : Colors.black.withValues(alpha: 0.08),
-                width: 0.6,
-              ),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
+        decoration: BoxDecoration(
+          color: isDark
+              ? const Color(0xFF141416).withValues(alpha: 0.88)
+              : Colors.white.withValues(alpha: 0.90),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          border: Border(
+            top: BorderSide(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.14)
+                  : Colors.black.withValues(alpha: 0.08),
+              width: 0.6,
             ),
           ),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 36,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: onSurface.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(2.5),
-                  ),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: onSurface.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(2.5),
                 ),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Sync Timer',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: onSurface,
-                            letterSpacing: -0.4,
-                          ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Sync Timer',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: onSurface,
+                          letterSpacing: -0.4,
                         ),
-                        const SizedBox(height: 2),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Fine-tune lyrics to match vocals',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: onSurface.withValues(alpha: 0.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                  CupertinoButton(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    minimumSize: const Size(32, 32),
+                    color: isZero
+                        ? onSurface.withValues(alpha: 0.04)
+                        : Colors.red.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                    onPressed: isZero ? null : _resetOffset,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          CupertinoIcons.arrow_counterclockwise,
+                          size: 13,
+                          color: isZero
+                              ? onSurface.withValues(alpha: 0.25)
+                              : Colors.red,
+                        ),
+                        const SizedBox(width: 4),
                         Text(
-                          'Fine-tune lyrics to match vocals',
+                          'Reset',
                           style: TextStyle(
                             fontSize: 13,
-                            color: onSurface.withValues(alpha: 0.5),
-                          ),
-                        ),
-                      ],
-                    ),
-                    CupertinoButton(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
-                      minimumSize: const Size(32, 32),
-                      color: isZero
-                          ? onSurface.withValues(alpha: 0.04)
-                          : Colors.red.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(14),
-                      onPressed: isZero ? null : _resetOffset,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            CupertinoIcons.arrow_counterclockwise,
-                            size: 13,
+                            fontWeight: FontWeight.w600,
                             color: isZero
                                 ? onSurface.withValues(alpha: 0.25)
                                 : Colors.red,
                           ),
-                          const SizedBox(width: 4),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF1C1C1E).withValues(alpha: 0.7)
+                      : Colors.white.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isZero
+                        ? onSurface.withValues(alpha: 0.08)
+                        : Colors.red.withValues(alpha: 0.35),
+                    width: isZero ? 1 : 1.2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color:
+                          Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      offsetStr,
+                      style: TextStyle(
+                        fontSize: 46,
+                        fontWeight: FontWeight.w800,
+                        color: isZero ? onSurface : Colors.red,
+                        letterSpacing: -1.0,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: isZero
+                            ? onSurface.withValues(alpha: 0.08)
+                            : Colors.red.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isZero
+                                ? CupertinoIcons.checkmark_alt
+                                : (_offset > Duration.zero
+                                    ? CupertinoIcons.forward_fill
+                                    : CupertinoIcons.backward_fill),
+                            size: 12,
+                            color: isZero
+                                ? onSurface.withValues(alpha: 0.65)
+                                : Colors.red,
+                          ),
+                          const SizedBox(width: 5),
                           Text(
-                            'Reset',
+                            isZero
+                                ? 'In Sync (Default)'
+                                : (_offset > Duration.zero
+                                    ? 'Lyrics advanced by ${offsetSec.abs().toStringAsFixed(1)}s (earlier)'
+                                    : 'Lyrics delayed by ${offsetSec.abs().toStringAsFixed(1)}s (later)'),
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: isZero
-                                  ? onSurface.withValues(alpha: 0.25)
+                                  ? onSurface.withValues(alpha: 0.65)
                                   : Colors.red,
                             ),
                           ),
@@ -1739,169 +1795,87 @@ class _LyricsSyncTimerSheetState extends State<_LyricsSyncTimerSheet> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
-                Container(
-                  width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF1C1C1E).withValues(alpha: 0.7)
-                        : Colors.white.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: isZero
-                          ? onSurface.withValues(alpha: 0.08)
-                          : Colors.red.withValues(alpha: 0.35),
-                      width: isZero ? 1 : 1.2,
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: _StepButton(
+                      icon: CupertinoIcons.minus,
+                      label: '0.5s',
+                      subtitle: 'Delay lyrics',
+                      onTap: () =>
+                          _adjustOffset(const Duration(milliseconds: -500)),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color:
-                            Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-                        blurRadius: 16,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
                   ),
-                  child: Column(
-                    children: [
-                      Text(
-                        offsetStr,
-                        style: TextStyle(
-                          fontSize: 46,
-                          fontWeight: FontWeight.w800,
-                          color: isZero ? onSurface : Colors.red,
-                          letterSpacing: -1.0,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: isZero
-                              ? onSurface.withValues(alpha: 0.08)
-                              : Colors.red.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              isZero
-                                  ? CupertinoIcons.checkmark_alt
-                                  : (_offset > Duration.zero
-                                      ? CupertinoIcons.forward_fill
-                                      : CupertinoIcons.backward_fill),
-                              size: 12,
-                              color: isZero
-                                  ? onSurface.withValues(alpha: 0.65)
-                                  : Colors.red,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              isZero
-                                  ? 'In Sync (Default)'
-                                  : (_offset > Duration.zero
-                                      ? 'Lyrics advanced by ${offsetSec.abs().toStringAsFixed(1)}s (earlier)'
-                                      : 'Lyrics delayed by ${offsetSec.abs().toStringAsFixed(1)}s (later)'),
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: isZero
-                                    ? onSurface.withValues(alpha: 0.65)
-                                    : Colors.red,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _StepButton(
+                      icon: CupertinoIcons.plus,
+                      label: '0.5s',
+                      subtitle: 'Advance lyrics',
+                      onTap: () =>
+                          _adjustOffset(const Duration(milliseconds: 500)),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StepButton(
-                        icon: CupertinoIcons.minus,
-                        label: '0.5s',
-                        subtitle: 'Delay lyrics',
-                        onTap: () =>
-                            _adjustOffset(const Duration(milliseconds: -500)),
-                      ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _FineTuneButton(
+                      icon: CupertinoIcons.minus,
+                      label: '0.1s Fine',
+                      onTap: () =>
+                          _adjustOffset(const Duration(milliseconds: -100)),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _StepButton(
-                        icon: CupertinoIcons.plus,
-                        label: '0.5s',
-                        subtitle: 'Advance lyrics',
-                        onTap: () =>
-                            _adjustOffset(const Duration(milliseconds: 500)),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _FineTuneButton(
-                        icon: CupertinoIcons.minus,
-                        label: '0.1s Fine',
-                        onTap: () =>
-                            _adjustOffset(const Duration(milliseconds: -100)),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _FineTuneButton(
-                        icon: CupertinoIcons.plus,
-                        label: '0.1s Fine',
-                        onTap: () =>
-                            _adjustOffset(const Duration(milliseconds: 100)),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Tap âˆ’ if lyrics appear ahead of vocals Â· Tap + if lyrics appear late',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: onSurface.withValues(alpha: 0.45),
-                    height: 1.25,
                   ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _FineTuneButton(
+                      icon: CupertinoIcons.plus,
+                      label: '0.1s Fine',
+                      onTap: () =>
+                          _adjustOffset(const Duration(milliseconds: 100)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Tap âˆ’ if lyrics appear ahead of vocals Â· Tap + if lyrics appear late',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: onSurface.withValues(alpha: 0.45),
+                  height: 1.25,
                 ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: CupertinoButton(
-                    padding: EdgeInsets.zero,
-                    color: Colors.red,
-                    borderRadius: BorderRadius.circular(16),
-                    onPressed: () {
-                      widget.onDone(_offset);
-                      Navigator.of(context).pop();
-                    },
-                    child: const Text(
-                      'Done',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
-                      ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  color: Colors.red,
+                  borderRadius: BorderRadius.circular(16),
+                  onPressed: () {
+                    widget.onDone(_offset);
+                    Navigator.of(context).pop();
+                  },
+                  child: const Text(
+                    'Done',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -2038,6 +2012,160 @@ class _FineTuneButton extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SyncedLyricLineTile extends StatefulWidget {
+  final LyricLine line;
+  final int index;
+  final ValueListenable<int> activeIndexNotifier;
+  final Color onSurface;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _SyncedLyricLineTile({
+    super.key,
+    required this.line,
+    required this.index,
+    required this.activeIndexNotifier,
+    required this.onSurface,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  State<_SyncedLyricLineTile> createState() => _SyncedLyricLineTileState();
+}
+
+class _SyncedLyricLineTileState extends State<_SyncedLyricLineTile> {
+  late bool _isActive;
+  late bool _isPast;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncStateFromNotifier();
+    widget.activeIndexNotifier.addListener(_onActiveChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SyncedLyricLineTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.activeIndexNotifier != widget.activeIndexNotifier) {
+      oldWidget.activeIndexNotifier.removeListener(_onActiveChanged);
+      widget.activeIndexNotifier.addListener(_onActiveChanged);
+    }
+    if (oldWidget.index != widget.index ||
+        oldWidget.activeIndexNotifier != widget.activeIndexNotifier) {
+      _syncStateFromNotifier();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.activeIndexNotifier.removeListener(_onActiveChanged);
+    super.dispose();
+  }
+
+  void _syncStateFromNotifier() {
+    final activeIdx = widget.activeIndexNotifier.value;
+    _isActive = activeIdx == widget.index;
+    _isPast = activeIdx >= 0 && widget.index < activeIdx;
+  }
+
+  void _onActiveChanged() {
+    final activeIdx = widget.activeIndexNotifier.value;
+    final nowActive = activeIdx == widget.index;
+    final nowPast = activeIdx >= 0 && widget.index < activeIdx;
+    if (nowActive != _isActive || nowPast != _isPast) {
+      setState(() {
+        _isActive = nowActive;
+        _isPast = nowPast;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isActive = _isActive;
+    final isPast = _isPast;
+    final isDark = widget.isDark;
+    final onSurface = widget.onSurface;
+    final text = widget.line.text;
+
+    return GestureDetector(
+      onTap: widget.onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10.0),
+        child: (text == '♪' || text == 'â™ª')
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    CupertinoIcons.music_note,
+                    size: isActive ? 24 : 18,
+                    color: isActive
+                        ? (isDark ? Colors.white : onSurface)
+                        : (isDark
+                            ? Colors.white.withValues(
+                                alpha: isPast ? 0.35 : 0.45,
+                              )
+                            : onSurface.withValues(
+                                alpha: isPast ? 0.35 : 0.45,
+                              )),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Instrumental',
+                    style: TextStyle(
+                      color: isActive
+                          ? (isDark ? Colors.white : onSurface)
+                          : (isDark
+                              ? Colors.white.withValues(
+                                  alpha: isPast ? 0.35 : 0.45,
+                                )
+                              : onSurface.withValues(
+                                  alpha: isPast ? 0.35 : 0.45,
+                                )),
+                      fontSize: isActive ? 22 : 17,
+                      fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
+              )
+            : AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                style: TextStyle(
+                  color: isActive
+                      ? (isDark ? Colors.white : onSurface)
+                      : (isDark
+                          ? Colors.white.withValues(
+                              alpha: isPast ? 0.35 : 0.45,
+                            )
+                          : onSurface.withValues(
+                              alpha: isPast ? 0.35 : 0.45,
+                            )),
+                  fontSize: isActive ? 28 : 22,
+                  fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                  letterSpacing: -0.5,
+                  height: 1.3,
+                  shadows: isActive
+                      ? [
+                          Shadow(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.35)
+                                : Colors.red.withValues(alpha: 0.25),
+                            blurRadius: 16,
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Text(text),
+              ),
       ),
     );
   }

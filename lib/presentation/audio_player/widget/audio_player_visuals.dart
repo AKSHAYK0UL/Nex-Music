@@ -109,22 +109,24 @@ class AudioPlayerPosterBackdrop extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: [
-            ClipRect(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(
-                  sigmaX: 40,
-                  sigmaY: 40,
-                  tileMode: TileMode.mirror,
-                ),
-                child: Transform.scale(
-                  scale: 1.3,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 350),
-                    child: SizedBox(
-                      key: posterKey,
-                      width: width,
-                      height: height,
-                      child: imageBuilder(width, height),
+            RepaintBoundary(
+              child: ClipRect(
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(
+                    sigmaX: 40,
+                    sigmaY: 40,
+                    tileMode: TileMode.mirror,
+                  ),
+                  child: Transform.scale(
+                    scale: 1.3,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 350),
+                      child: SizedBox(
+                        key: posterKey,
+                        width: width,
+                        height: height,
+                        child: imageBuilder(width, height),
+                      ),
                     ),
                   ),
                 ),
@@ -201,8 +203,8 @@ class AudioPlayerFrostedBottomOverlay extends StatelessWidget {
   const AudioPlayerFrostedBottomOverlay({
     super.key,
     required this.height,
-    this.layers = 8,
-    this.sigmaPerLayer = 3.0,
+    this.layers = 1,
+    this.sigmaPerLayer = 16.0,
   });
 
   @override

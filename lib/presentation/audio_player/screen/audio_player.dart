@@ -666,9 +666,17 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        child: ValueListenableBuilder<double>(
-                          valueListenable: _queueProgress,
-                          builder: (context, p, child) {
+                        child: AnimatedBuilder(
+                          animation: Listenable.merge(
+                              [_queueProgress, _lyricsAnimController]),
+                          builder: (context, child) {
+                            final lyricsSettled =
+                                _lyricsAnimController.value >= 1.0 &&
+                                    !_lyricsAnimController.isAnimating;
+                            if (lyricsSettled) {
+                              return const SizedBox.shrink();
+                            }
+                            final p = _queueProgress.value;
                             return Opacity(
                               opacity: (1.0 - p * 1.15).clamp(0.0, 1.0),
                               child: child,
@@ -683,14 +691,23 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                       Theme(
                         data: foregroundTheme,
                         child: SafeArea(
-                          child: ValueListenableBuilder<double>(
-                            valueListenable: _queueProgress,
-                            builder: (context, p, child) {
-                              return IgnorePointer(
-                                ignoring: p > 0.08,
-                                child: Opacity(
-                                  opacity: (1.0 - p * 1.15).clamp(0.0, 1.0),
-                                  child: child,
+                          child: AnimatedBuilder(
+                            animation: Listenable.merge(
+                                [_queueProgress, _lyricsAnimController]),
+                            builder: (context, child) {
+                              final p = _queueProgress.value;
+                              final lyricsSettled =
+                                  _lyricsAnimController.value >= 1.0 &&
+                                      !_lyricsAnimController.isAnimating;
+                              return Visibility(
+                                visible: !lyricsSettled,
+                                maintainState: true,
+                                child: IgnorePointer(
+                                  ignoring: p > 0.08,
+                                  child: Opacity(
+                                    opacity: (1.0 - p * 1.15).clamp(0.0, 1.0),
+                                    child: child,
+                                  ),
                                 ),
                               );
                             },
@@ -1297,7 +1314,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                               return IgnorePointer(
                                 ignoring: p <= 0.005,
                                 child: Opacity(
-                                  opacity: (p / 0.06).clamp(0.0, 1.0),
+                                  opacity: p > 0.002 ? 1.0 : 0.0,
                                   child: child,
                                 ),
                               );
