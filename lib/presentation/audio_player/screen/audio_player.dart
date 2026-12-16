@@ -1232,7 +1232,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                               ),
                             );
                           },
-                          child: MusicLyricsView(
+                          child: RepaintBoundary(
+                            child: MusicLyricsView(
                             songData: songData,
                             screenSize: screenSize,
                             screenWidth: screenWidth,
@@ -1251,6 +1252,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                               screenSize,
                               buttonKey: menuKey,
                             ),
+                          ),
                           ),
                         ),
                       ),
