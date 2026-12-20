@@ -729,32 +729,40 @@ class Repository {
   final Map<String, ({SongRawData data, DateTime expiresAt})> _songUrlCache =
       {};
 
-  Future<SongRawData> getSongUrl(String songId, AudioQuality quality) async {
+  void invalidateSongUrl(String songId, AudioQuality quality) {
+    _songUrlCache.remove('$songId-${quality.name}');
+  }
+
+  Future<SongRawData> getSongUrl(
+    String songId,
+    AudioQuality quality, {
+    bool forceRefresh = false,
+  }) async {
     final cacheKey = '$songId-${quality.name}';
-    final cached = _songUrlCache[cacheKey];
-    if (cached != null && DateTime.now().isBefore(cached.expiresAt)) {
-      return cached.data;
+    if (!forceRefresh) {
+      final cached = _songUrlCache[cacheKey];
+      if (cached != null && DateTime.now().isBefore(cached.expiresAt)) {
+        return cached.data;
+      }
+    } else {
+      _songUrlCache.remove(cacheKey);
     }
 
-    final manifest = await _dataProvider.songStreamUrl(songId);
-
-    final audioStreams = manifest.audioOnly;
-
-    final totalbytes = audioStreams.withHighestBitrate().size.totalBytes;
-    final selectedStream =
-        RepositoryHelperFunction.selectStream(audioStreams, quality);
-    final audioCodecs =
-        RepositoryHelperFunction.audioCodecsFormate(audioStreams);
-
-    final rawData = SongRawData(
-        url: selectedStream.url, codecs: audioCodecs, totalBytes: totalbytes);
+    // Fast path: uses a keep-alive HTTP client with a CDN-verified visitorData
+    // token (single /player POST, ~150-250ms). Automatically rotates visitorData
+    // if YouTube assigns a poisoned A/B bucket that returns 403.
+    final rawData = await _dataProvider.fetchFreshVisionOsStream(
+      songId,
+      quality,
+      forceRefresh: forceRefresh,
+    );
 
     if (_songUrlCache.length > 50) {
       _songUrlCache.remove(_songUrlCache.keys.first);
     }
     _songUrlCache[cacheKey] = (
       data: rawData,
-      expiresAt: DateTime.now().add(const Duration(hours: 3)),
+      expiresAt: DateTime.now().add(const Duration(hours: 2)),
     );
 
     return rawData;

@@ -1630,6 +1630,7 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
     bool loadMoreRadioOnSkip = false,
   }) async {
     int attempts = 0;
+    bool retriedFreshUrl = false;
     final int maxAttempts =
         _playlistSongs.isNotEmpty ? _playlistSongs.length : 1;
 
@@ -1656,8 +1657,14 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
         } else {
           final qualityInfo = _dbInstance.getData;
           final songRawInfo = await _repository.getSongUrl(
-              _songData!.vId, qualityInfo.audioQuality);
-          final audioSource = LockCachingAudioSource(songRawInfo.url);
+            _songData!.vId,
+            qualityInfo.audioQuality,
+            forceRefresh: retriedFreshUrl,
+          );
+          // Stream directly via AudioSource.uri so ExoPlayer handles HTTP
+          // buffering natively without LockCachingAudioSource's localhost proxy
+          // (which previously threw 4x unhandled 403s and added multi-second delay).
+          final audioSource = AudioSource.uri(songRawInfo.url);
           await _audioPlayer.setAudioSource(audioSource);
         }
 
@@ -1697,6 +1704,17 @@ class SongstreamBloc extends Bloc<SongstreamEvent, SongstreamState> {
         debugPrint(
             '[SongstreamBloc] Failed to load "${_songData?.songName}" (${_songData?.vId}): $e');
 
+        // Retry the same song once with a fresh, verified VISIONOS URL and
+        // direct AudioSource.uri before skipping to the next track.
+        if (!retriedFreshUrl && !(_songData?.isLocal ?? false)) {
+          retriedFreshUrl = true;
+          debugPrint(
+              '[SongstreamBloc] Retrying "${_songData?.songName}" with fresh stream URL');
+          await _resetAudioPlayer();
+          continue;
+        }
+
+        retriedFreshUrl = false;
         attempts++;
         _songLoaded = false;
         _isPlaying = false;

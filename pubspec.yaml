@@ -70,9 +70,9 @@ dependencies:
   youtube_explode_dart: 
     git:
       url: https://github.com/AKSHAYK0UL/Youtube-Client-Dart.git
-      ref: cc761744fff035802c8e3af9f5b4e0975210cbee    
+      ref: f916ce87c33aece6d7c08519275e3d357a076199    
   # youtube_explode_dart:
-  #   path: youtube_client/Youtube-Client-Dart    
+  #   path: Youtube-Client-Dart    
   fluttertoast: ^9.0.0
   hive_ce: ^2.10.1
   hive_ce_flutter: ^2.1.0

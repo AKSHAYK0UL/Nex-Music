@@ -1763,8 +1763,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: cc761744fff035802c8e3af9f5b4e0975210cbee
-      resolved-ref: cc761744fff035802c8e3af9f5b4e0975210cbee
+      ref: f916ce87c33aece6d7c08519275e3d357a076199
+      resolved-ref: f916ce87c33aece6d7c08519275e3d357a076199
       url: "https://github.com/AKSHAYK0UL/Youtube-Client-Dart.git"
     source: git
     version: "2.4.0"
