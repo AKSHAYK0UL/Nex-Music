@@ -90,6 +90,9 @@ class ResultFilterWrapper<T> extends StatefulWidget {
   // Standalone controls for future screens (e.g. Artist tabs).
   final bool showFilterBar;
   final bool showSearchBar;
+  // Render the controls and result content as slivers in an existing
+  // CustomScrollView (for example, below a collapsing collection header).
+  final bool asSliver;
   final String searchPlaceholder;
   final List<ResultSortOption>? availableSortOptions;
   final Widget? emptyState;
@@ -112,6 +115,7 @@ class ResultFilterWrapper<T> extends StatefulWidget {
     this.persistenceKey,
     this.showFilterBar = false,
     this.showSearchBar = false,
+    this.asSliver = false,
     this.searchPlaceholder = 'Filter results',
     this.availableSortOptions,
     this.emptyState,
@@ -134,6 +138,7 @@ class ResultFilterWrapper<T> extends StatefulWidget {
     String? persistenceKey,
     bool showFilterBar = false,
     bool showSearchBar = false,
+    bool asSliver = false,
     String searchPlaceholder = 'Filter songs',
     List<ResultSortOption>? availableSortOptions,
     String? Function(Songmodel item)? dateOf,
@@ -151,6 +156,7 @@ class ResultFilterWrapper<T> extends StatefulWidget {
       persistenceKey: persistenceKey,
       showFilterBar: showFilterBar,
       showSearchBar: showSearchBar,
+      asSliver: asSliver,
       searchPlaceholder: searchPlaceholder,
       availableSortOptions: availableSortOptions,
       emptyState: emptyState,
@@ -174,6 +180,7 @@ class ResultFilterWrapper<T> extends StatefulWidget {
     String? persistenceKey,
     bool showFilterBar = false,
     bool showSearchBar = false,
+    bool asSliver = false,
     String searchPlaceholder = 'Filter playlists',
     List<ResultSortOption>? availableSortOptions,
     Widget? emptyState,
@@ -190,6 +197,7 @@ class ResultFilterWrapper<T> extends StatefulWidget {
       persistenceKey: persistenceKey,
       showFilterBar: showFilterBar,
       showSearchBar: showSearchBar,
+      asSliver: asSliver,
       searchPlaceholder: searchPlaceholder,
       availableSortOptions: availableSortOptions,
       emptyState: emptyState,
@@ -493,15 +501,48 @@ class _ResultFilterWrapperState<T> extends State<ResultFilterWrapper<T>> {
   @override
   Widget build(BuildContext context) {
     final filtered = _processedItems;
-    final content = (filtered.isEmpty && _activeQuery.isNotEmpty)
-        ? (widget.emptyState ??
-            const Center(
-              child: Text(
-                'No matching results',
-                style: TextStyle(color: Colors.grey),
+    final hasNoMatches = filtered.isEmpty && _activeQuery.isNotEmpty;
+    final Widget content;
+    if (hasNoMatches && widget.emptyState != null) {
+      content = widget.emptyState!;
+    } else if (hasNoMatches && widget.asSliver) {
+      content = const SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Text(
+            'No matching results',
+            style: TextStyle(color: Colors.grey),
+          ),
+        ),
+      );
+    } else if (hasNoMatches) {
+      content = const Center(
+        child: Text(
+          'No matching results',
+          style: TextStyle(color: Colors.grey),
+        ),
+      );
+    } else {
+      content = widget.builder(context, filtered);
+    }
+
+    if (widget.asSliver) {
+      return SliverMainAxisGroup(
+        slivers: [
+          if (widget.showFilterBar || widget.showSearchBar)
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _ResultFilterControlsSliverDelegate(
+                child: ColoredBox(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  child: _buildFilterControls(context),
+                ),
               ),
-            ))
-        : widget.builder(context, filtered);
+            ),
+          content,
+        ],
+      );
+    }
 
     if (!widget.showFilterBar && !widget.showSearchBar) {
       return content;
@@ -510,38 +551,68 @@ class _ResultFilterWrapperState<T> extends State<ResultFilterWrapper<T>> {
     return Column(
       children: [
         if (widget.showSearchBar || widget.showFilterBar)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-            child: Row(
-              children: [
-                if (widget.showSearchBar)
-                  Expanded(
-                    child: CupertinoSearchTextField(
-                      placeholder: widget.searchPlaceholder,
-                      cursorColor: Theme.of(context).colorScheme.primary,
-                      onChanged: (value) =>
-                          setState(() => _internalQuery = value),
-                    ),
-                  )
-                else
-                  const Spacer(),
-                if (widget.showFilterBar) ...[
-                  const SizedBox(width: 6),
-                  ResultFilterMenuButton(
-                    selectedOption: _activeSort,
-                    neutralOption: widget.neutralSortOption,
-                    supportsDuration: _supportsDuration,
-                    availableOptions: widget.availableSortOptions,
-                    onSelected: _updateSort,
-                  ),
-                ],
-              ],
-            ),
-          ),
+          _buildFilterControls(context),
         Expanded(child: content),
       ],
     );
   }
+
+  Widget _buildFilterControls(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      child: Row(
+        children: [
+          if (widget.showSearchBar)
+            Expanded(
+              child: CupertinoSearchTextField(
+                placeholder: widget.searchPlaceholder,
+                cursorColor: Theme.of(context).colorScheme.primary,
+                onChanged: (value) => setState(() => _internalQuery = value),
+              ),
+            )
+          else
+            const Spacer(),
+          if (widget.showFilterBar) ...[
+            const SizedBox(width: 6),
+            ResultFilterMenuButton(
+              selectedOption: _activeSort,
+              neutralOption: widget.neutralSortOption,
+              supportsDuration: _supportsDuration,
+              availableOptions: widget.availableSortOptions,
+              onSelected: _updateSort,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ResultFilterControlsSliverDelegate
+    extends SliverPersistentHeaderDelegate {
+  static const double _height = 54;
+
+  final Widget child;
+
+  const _ResultFilterControlsSliverDelegate({required this.child});
+
+  @override
+  double get minExtent => _height;
+
+  @override
+  double get maxExtent => _height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) =>
+      child;
+
+  @override
+  bool shouldRebuild(_ResultFilterControlsSliverDelegate oldDelegate) =>
+      oldDelegate.child != child;
 }
 
 // Filter icon button with an iOS-style frosted menu matching [SongOptionsMenu].
@@ -568,7 +639,9 @@ class ResultFilterMenuButton extends StatefulWidget {
 class _ResultFilterMenuButtonState extends State<ResultFilterMenuButton> {
   final GlobalKey _buttonKey = GlobalKey();
 
-  List<ResultSortOption> get _availableOptions => widget.availableOptions ?? [
+  List<ResultSortOption> get _availableOptions =>
+      widget.availableOptions ??
+      [
         ResultSortOption.relevance,
         ResultSortOption.popular,
         ResultSortOption.recent,

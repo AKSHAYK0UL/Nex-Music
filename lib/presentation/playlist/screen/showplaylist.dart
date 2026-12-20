@@ -9,6 +9,7 @@ import 'package:nex_music/bloc/saved_playlists_bloc/bloc/saved_playlists_bloc.da
 import 'package:nex_music/bloc/songstream_bloc/bloc/songstream_bloc.dart' as ss;
 import 'package:nex_music/core/ui_component/cacheimage.dart';
 import 'package:nex_music/core/ui_component/snackbar.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/enum/tab_route.dart';
 import 'package:nex_music/model/playlistmodel.dart';
 import 'package:nex_music/model/saved_playlist_model.dart';
@@ -30,6 +31,15 @@ class ShowPlaylist extends StatefulWidget {
 }
 
 class _ShowPlaylistState extends State<ShowPlaylist> {
+  static const _songSortOptions = [
+    ResultSortOption.recent,
+    ResultSortOption.popular,
+    ResultSortOption.durationAsc,
+    ResultSortOption.durationDesc,
+    ResultSortOption.nameAsc,
+    ResultSortOption.nameDesc,
+  ];
+
   final ScrollController _scrollController = ScrollController();
 
   bool _isCollapsed = false;
@@ -517,31 +527,55 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
               // 2. The List Content
               isLoading
                   ? SliverToBoxAdapter(child: _buildLoadingIndicator())
-                  : SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          if (index >= songs.length) {
-                            // Loading spinner at the bottom
-                            return isLoadingMore
-                                ? const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 20),
-                                    child: CupertinoActivityIndicator(
-                                      color: Colors.red,
-                                      radius: 15,
-                                    ),
-                                  )
-                                : const SizedBox.shrink();
-                          }
-                          return RecentSongTile(
-                            showDelete: false,
-                            songData: songs[index],
-                            songIndex: index,
-                            playlistSongs: songs,
-                            tabRouteENUM: TabRouteENUM.playlist,
+                  : ResultFilterWrapper.songs(
+                      items: songs,
+                      asSliver: true,
+                      initialSortOption: ResultSortOption.recent,
+                      neutralSortOption: ResultSortOption.recent,
+                      availableSortOptions: _songSortOptions,
+                      showSearchBar: true,
+                      showFilterBar: true,
+                      searchPlaceholder: widget.isAlbum
+                          ? 'Find songs in album'
+                          : 'Find songs in playlist',
+                      builder: (context, filteredSongs) {
+                        if (filteredSongs.isEmpty) {
+                          return const SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: Center(
+                              child: Text(
+                                'No Song found!',
+                                style: TextStyle(color: Colors.grey),
+                              ),
+                            ),
                           );
-                        },
-                        childCount: songs.length + (isLoadingMore ? 1 : 0),
-                      ),
+                        }
+
+                        return SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) {
+                              if (index >= filteredSongs.length) {
+                                return const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 20),
+                                  child: CupertinoActivityIndicator(
+                                    color: Colors.red,
+                                    radius: 15,
+                                  ),
+                                );
+                              }
+                              return RecentSongTile(
+                                showDelete: false,
+                                songData: filteredSongs[index],
+                                songIndex: index,
+                                playlistSongs: filteredSongs,
+                                tabRouteENUM: TabRouteENUM.playlist,
+                              );
+                            },
+                            childCount: filteredSongs.length +
+                                (isLoadingMore ? 1 : 0),
+                          ),
+                        );
+                      },
                     ),
 
               // 3. Bottom Padding for Player

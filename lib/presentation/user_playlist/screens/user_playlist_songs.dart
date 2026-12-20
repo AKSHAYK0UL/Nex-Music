@@ -9,6 +9,7 @@ import 'package:nex_music/bloc/songstream_bloc/bloc/songstream_bloc.dart' as ss;
 import 'package:nex_music/bloc/user_playlist_songs_bloc/bloc/user_playlist_song_bloc.dart';
 import 'package:nex_music/core/ui_component/cacheimage.dart';
 import 'package:nex_music/core/ui_component/snackbar.dart';
+import 'package:nex_music/core/wrapper/result_filter_wrapper.dart';
 import 'package:nex_music/enum/tab_route.dart';
 import 'package:nex_music/model/songmodel.dart';
 import 'package:nex_music/presentation/recent/widgets/recent_song_tile.dart';
@@ -34,6 +35,15 @@ class UserPlaylistSongs extends StatefulWidget {
 }
 
 class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
+  static const _songSortOptions = [
+    ResultSortOption.recent,
+    ResultSortOption.popular,
+    ResultSortOption.durationAsc,
+    ResultSortOption.durationDesc,
+    ResultSortOption.nameAsc,
+    ResultSortOption.nameDesc,
+  ];
+
   final ScrollController _scrollController = ScrollController();
   List<Songmodel> _playlistSongs = [];
   bool _isCollapsed = false;
@@ -408,32 +418,48 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                       ),
                     ),
                   ),
-                  if (_playlistSongs.isEmpty)
-                    const SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Center(
-                        child: Text(
-                          'No Song found!',
-                          style: TextStyle(color: Colors.grey),
+                  ResultFilterWrapper.songs(
+                    items: _playlistSongs,
+                    asSliver: true,
+                    initialSortOption: ResultSortOption.recent,
+                    neutralSortOption: ResultSortOption.recent,
+                    availableSortOptions: _songSortOptions,
+                    dateOf: (song) =>
+                        ResultFilterWrapper.metadataDateValue(song.timestamp) ??
+                        song.date,
+                    showSearchBar: true,
+                    showFilterBar: true,
+                    searchPlaceholder: 'Find songs in playlist',
+                    builder: (context, filteredSongs) {
+                      if (filteredSongs.isEmpty) {
+                        return const SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: Text(
+                              'No Song found!',
+                              style: TextStyle(color: Colors.grey),
+                            ),
+                          ),
+                        );
+                      }
+
+                      return SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, i) {
+                            return RecentSongTile(
+                              songData: filteredSongs[i],
+                              songIndex: i,
+                              showDelete: true,
+                              tabRouteENUM: TabRouteENUM.playlist,
+                              playlistSongs: filteredSongs,
+                              playlistName: _playlistName,
+                            );
+                          },
+                          childCount: filteredSongs.length,
                         ),
-                      ),
-                    )
-                  else
-                    SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, i) {
-                          return RecentSongTile(
-                            songData: _playlistSongs[i],
-                            songIndex: i,
-                            showDelete: true,
-                            tabRouteENUM: TabRouteENUM.playlist,
-                            playlistSongs: _playlistSongs,
-                            playlistName: _playlistName,
-                          );
-                        },
-                        childCount: _playlistSongs.length,
-                      ),
-                    ),
+                      );
+                    },
+                  ),
                   SliverPadding(
                       padding: EdgeInsets.only(bottom: bottomPadding + 20)),
                 ],
