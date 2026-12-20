@@ -85,6 +85,8 @@ class ResultFilterWrapper<T> extends StatefulWidget {
 
   // Optional external text query filter.
   final String? searchQuery;
+  final ValueChanged<String>? onSearchQueryChanged;
+  final ValueChanged<bool>? onSearchFocusChanged;
   final String? persistenceKey;
 
   // Standalone controls for future screens (e.g. Artist tabs).
@@ -112,6 +114,8 @@ class ResultFilterWrapper<T> extends StatefulWidget {
     this.neutralSortOption = ResultSortOption.relevance,
     this.onSortChanged,
     this.searchQuery,
+    this.onSearchQueryChanged,
+    this.onSearchFocusChanged,
     this.persistenceKey,
     this.showFilterBar = false,
     this.showSearchBar = false,
@@ -135,6 +139,8 @@ class ResultFilterWrapper<T> extends StatefulWidget {
     ResultSortOption neutralSortOption = ResultSortOption.relevance,
     ValueChanged<ResultSortOption>? onSortChanged,
     String? searchQuery,
+    ValueChanged<String>? onSearchQueryChanged,
+    ValueChanged<bool>? onSearchFocusChanged,
     String? persistenceKey,
     bool showFilterBar = false,
     bool showSearchBar = false,
@@ -153,6 +159,8 @@ class ResultFilterWrapper<T> extends StatefulWidget {
       neutralSortOption: neutralSortOption,
       onSortChanged: onSortChanged,
       searchQuery: searchQuery,
+      onSearchQueryChanged: onSearchQueryChanged,
+      onSearchFocusChanged: onSearchFocusChanged,
       persistenceKey: persistenceKey,
       showFilterBar: showFilterBar,
       showSearchBar: showSearchBar,
@@ -177,6 +185,8 @@ class ResultFilterWrapper<T> extends StatefulWidget {
     ResultSortOption neutralSortOption = ResultSortOption.relevance,
     ValueChanged<ResultSortOption>? onSortChanged,
     String? searchQuery,
+    ValueChanged<String>? onSearchQueryChanged,
+    ValueChanged<bool>? onSearchFocusChanged,
     String? persistenceKey,
     bool showFilterBar = false,
     bool showSearchBar = false,
@@ -194,6 +204,8 @@ class ResultFilterWrapper<T> extends StatefulWidget {
       neutralSortOption: neutralSortOption,
       onSortChanged: onSortChanged,
       searchQuery: searchQuery,
+      onSearchQueryChanged: onSearchQueryChanged,
+      onSearchFocusChanged: onSearchFocusChanged,
       persistenceKey: persistenceKey,
       showFilterBar: showFilterBar,
       showSearchBar: showSearchBar,
@@ -346,14 +358,48 @@ class ResultFilterWrapper<T> extends StatefulWidget {
   }
 }
 
-class _ResultFilterWrapperState<T> extends State<ResultFilterWrapper<T>> {
+class _ResultFilterWrapperState<T> extends State<ResultFilterWrapper<T>>
+    with WidgetsBindingObserver {
   late ResultSortOption _internalSort;
   String _internalQuery = '';
+  final FocusNode _searchFocusNode = FocusNode();
+  bool _keyboardWasVisible = false;
 
   @override
   void initState() {
     super.initState();
     _internalSort = _restoredSortOption;
+    _keyboardWasVisible = _isKeyboardVisible;
+    _searchFocusNode.addListener(_handleSearchFocusChanged);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  void _handleSearchFocusChanged() {
+    widget.onSearchFocusChanged?.call(_searchFocusNode.hasFocus);
+  }
+
+  bool get _isKeyboardVisible {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    return views.isNotEmpty && views.first.viewInsets.bottom > 0;
+  }
+
+  @override
+  void didChangeMetrics() {
+    final keyboardIsVisible = _isKeyboardVisible;
+    if (_keyboardWasVisible &&
+        !keyboardIsVisible &&
+        _searchFocusNode.hasFocus) {
+      _searchFocusNode.unfocus();
+    }
+    _keyboardWasVisible = keyboardIsVisible;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _searchFocusNode.removeListener(_handleSearchFocusChanged);
+    _searchFocusNode.dispose();
+    super.dispose();
   }
 
   ResultSortOption get _restoredSortOption {
@@ -565,9 +611,13 @@ class _ResultFilterWrapperState<T> extends State<ResultFilterWrapper<T>> {
           if (widget.showSearchBar)
             Expanded(
               child: CupertinoSearchTextField(
+                focusNode: _searchFocusNode,
                 placeholder: widget.searchPlaceholder,
                 cursorColor: Theme.of(context).colorScheme.primary,
-                onChanged: (value) => setState(() => _internalQuery = value),
+                onChanged: (value) {
+                  setState(() => _internalQuery = value);
+                  widget.onSearchQueryChanged?.call(value);
+                },
               ),
             )
           else

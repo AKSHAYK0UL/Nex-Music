@@ -1,7 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:text_scroll/text_scroll.dart';
 
-Widget animatedText({required String text, required TextStyle style}) {
+Widget animatedText({
+  required String text,
+  required TextStyle style,
+  bool animate = true,
+}) {
+  if (!animate) {
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+  }
+
   return Builder(
     builder: (context) {
       final mergedStyle = DefaultTextStyle.of(context).style.merge(style);

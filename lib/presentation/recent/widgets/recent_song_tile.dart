@@ -337,6 +337,7 @@ class _RecentSongTileState extends State<RecentSongTile> {
                       children: [
                         animatedText(
                           text: widget.songData.songName,
+                          animate: false,
                           style: TextStyle(
                             color: isCurrent
                                 ? ComposerPalette.accent
@@ -348,6 +349,7 @@ class _RecentSongTileState extends State<RecentSongTile> {
                         const SizedBox(height: 4),
                         animatedText(
                           text: widget.songData.artist.name,
+                          animate: false,
                           style: TextStyle(
                             color: palette.secondary,
                             fontSize: 11.5,

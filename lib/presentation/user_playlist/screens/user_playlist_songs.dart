@@ -47,6 +47,96 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
   final ScrollController _scrollController = ScrollController();
   List<Songmodel> _playlistSongs = [];
   bool _isCollapsed = false;
+  bool _isSearching = false;
+  bool _isSearchFocused = false;
+  bool _isRestoringHeaderAfterSearch = false;
+  String _currentSearchQuery = '';
+  double? _scrollOffsetBeforeSearch;
+
+  bool get _isSearchHeaderCompact =>
+      _isSearching || _isSearchFocused || _isRestoringHeaderAfterSearch;
+
+  void _captureScrollOffsetBeforeSearch() {
+    if (_scrollOffsetBeforeSearch != null) return;
+
+    final expandedHeight = MediaQuery.sizeOf(context).height * 0.45;
+    final collapseThreshold = expandedHeight - kToolbarHeight - 20;
+    final offset =
+        _scrollController.hasClients ? _scrollController.offset : 0.0;
+    if (_isCollapsed || offset > collapseThreshold) {
+      _scrollOffsetBeforeSearch = offset;
+    }
+  }
+
+  void _handleSearchFocusChanged(bool hasFocus) {
+    if (_isSearchFocused == hasFocus) return;
+    if (hasFocus) _captureScrollOffsetBeforeSearch();
+
+    setState(() => _isSearchFocused = hasFocus);
+
+    if (!hasFocus &&
+        !_isSearching &&
+        !_isRestoringHeaderAfterSearch &&
+        _scrollOffsetBeforeSearch != null) {
+      _restoreHeaderAfterSearch(_scrollOffsetBeforeSearch!);
+    }
+  }
+
+  void _handleSearchQueryChanged(String query) {
+    _currentSearchQuery = query;
+    final hasQuery = query.trim().isNotEmpty;
+
+    if (hasQuery) {
+      if (!_isSearching) {
+        _captureScrollOffsetBeforeSearch();
+        setState(() {
+          _isSearching = true;
+          _isRestoringHeaderAfterSearch = false;
+        });
+      }
+      return;
+    }
+
+    if (!_isSearching) return;
+    final scrollOffset = _scrollOffsetBeforeSearch;
+    if (scrollOffset == null) {
+      setState(() => _isSearching = false);
+      return;
+    }
+
+    _restoreHeaderAfterSearch(scrollOffset);
+  }
+
+  void _restoreHeaderAfterSearch(double scrollOffset) {
+    setState(() {
+      _isSearching = false;
+      _isRestoringHeaderAfterSearch = true;
+    });
+
+    // Restore the old position after the unfiltered list has its scroll extent
+    // back, while keeping the artwork covered until the header is collapsed.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _currentSearchQuery.trim().isNotEmpty) return;
+
+      if (_scrollController.hasClients) {
+        final maxScrollExtent = _scrollController.position.maxScrollExtent;
+        final collapseOffset =
+            MediaQuery.sizeOf(context).height * 0.45 - kToolbarHeight;
+        final desiredOffset =
+            scrollOffset > collapseOffset ? scrollOffset : collapseOffset;
+        final targetOffset =
+            desiredOffset.clamp(0.0, maxScrollExtent).toDouble();
+        if (_scrollController.offset != targetOffset) {
+          _scrollController.jumpTo(targetOffset);
+        }
+      }
+
+      setState(() {
+        _isRestoringHeaderAfterSearch = false;
+        _scrollOffsetBeforeSearch = null;
+      });
+    });
+  }
 
   String get _playlistName {
     if (widget.playlistName != null) return widget.playlistName!;
@@ -170,7 +260,8 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                   SliverAppBar(
                     backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                     surfaceTintColor: Colors.transparent,
-                    expandedHeight: expandedHeight,
+                    expandedHeight:
+                        _isSearchHeaderCompact ? kToolbarHeight : expandedHeight,
                     pinned: true,
                     stretch: true,
                     elevation: 0,
@@ -195,7 +286,8 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                     ),
                     title: AnimatedOpacity(
                       duration: const Duration(milliseconds: 200),
-                      opacity: _isCollapsed ? 1.0 : 0.0,
+                      opacity:
+                          (_isCollapsed || _isSearchHeaderCompact) ? 1.0 : 0.0,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: Text(
@@ -414,6 +506,12 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                               ],
                             ),
                           ),
+                        if (_isSearchHeaderCompact)
+                          Positioned.fill(
+                            child: ColoredBox(
+                              color: Theme.of(context).scaffoldBackgroundColor,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -429,6 +527,8 @@ class _UserPlaylistSongsState extends State<UserPlaylistSongs> {
                         song.date,
                     showSearchBar: true,
                     showFilterBar: true,
+                    onSearchQueryChanged: _handleSearchQueryChanged,
+                    onSearchFocusChanged: _handleSearchFocusChanged,
                     searchPlaceholder: 'Find songs in playlist',
                     builder: (context, filteredSongs) {
                       if (filteredSongs.isEmpty) {
