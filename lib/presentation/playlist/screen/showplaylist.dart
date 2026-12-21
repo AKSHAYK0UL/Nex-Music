@@ -30,7 +30,8 @@ class ShowPlaylist extends StatefulWidget {
   State<ShowPlaylist> createState() => _ShowPlaylistState();
 }
 
-class _ShowPlaylistState extends State<ShowPlaylist> {
+class _ShowPlaylistState extends State<ShowPlaylist>
+    with SingleTickerProviderStateMixin {
   static const _songSortOptions = [
     ResultSortOption.recent,
     ResultSortOption.popular,
@@ -41,6 +42,7 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
   ];
 
   final ScrollController _scrollController = ScrollController();
+  late final AnimationController _headerCollapseController;
 
   bool _isCollapsed = false;
   bool _isSearching = false;
@@ -51,6 +53,24 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
 
   bool get _isSearchHeaderCompact =>
       _isSearching || _isSearchFocused || _isRestoringHeaderAfterSearch;
+
+  void _syncHeaderCollapseAnimation() {
+    if (_isSearchHeaderCompact &&
+        _headerCollapseController.value < 1 &&
+        _headerCollapseController.status != AnimationStatus.forward) {
+      _headerCollapseController.animateTo(
+        1,
+        curve: Curves.easeInOutCubic,
+      );
+    } else if (!_isSearchHeaderCompact &&
+        _headerCollapseController.value > 0 &&
+        _headerCollapseController.status != AnimationStatus.reverse) {
+      _headerCollapseController.animateTo(
+        0,
+        curve: Curves.easeInOutCubic,
+      );
+    }
+  }
 
   void _captureScrollOffsetBeforeSearch() {
     if (_scrollOffsetBeforeSearch != null) return;
@@ -75,6 +95,8 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
         !_isRestoringHeaderAfterSearch &&
         _scrollOffsetBeforeSearch != null) {
       _restoreHeaderAfterSearch(_scrollOffsetBeforeSearch!);
+    } else {
+      _syncHeaderCollapseAnimation();
     }
   }
 
@@ -89,6 +111,7 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
           _isSearching = true;
           _isRestoringHeaderAfterSearch = false;
         });
+        _syncHeaderCollapseAnimation();
       }
       return;
     }
@@ -97,6 +120,7 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
     final scrollOffset = _scrollOffsetBeforeSearch;
     if (scrollOffset == null) {
       setState(() => _isSearching = false);
+      _syncHeaderCollapseAnimation();
       return;
     }
 
@@ -108,6 +132,7 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
       _isSearching = false;
       _isRestoringHeaderAfterSearch = true;
     });
+    _syncHeaderCollapseAnimation();
 
     // Restore the old position after the unfiltered list has its scroll extent
     // back, while keeping the artwork covered until the header is collapsed.
@@ -131,12 +156,19 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
         _isRestoringHeaderAfterSearch = false;
         _scrollOffsetBeforeSearch = null;
       });
+      _syncHeaderCollapseAnimation();
     });
   }
 
   @override
   void initState() {
     super.initState();
+    _headerCollapseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    )..addListener(() {
+      if (mounted) setState(() {});
+    });
     context.read<PlaylistBloc>().add(GetPlaylistEvent(
           playlistId: widget.playlistData.playListId,
           playlistName: widget.playlistData.playlistName,
@@ -184,9 +216,10 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
 
   @override
   void dispose() {
-    super.dispose();
     _scrollController.removeListener(_scrollListener);
     _scrollController.dispose();
+    _headerCollapseController.dispose();
+    super.dispose();
   }
 
   void _showRemoveConfirmation(BuildContext context) {
@@ -263,6 +296,19 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context);
     final expandedHeight = screenSize.height * 0.45;
+    final collapseProgress = _headerCollapseController.value;
+    final artworkCoverProgress = const Interval(
+      0.14,
+      1,
+      curve: Curves.easeInOutCubic,
+    ).transform(collapseProgress);
+    final titleProgress = const Interval(
+      0.52,
+      1,
+      curve: Curves.easeOutCubic,
+    ).transform(collapseProgress);
+    final animatedExpandedHeight = expandedHeight +
+        (kToolbarHeight - expandedHeight) * collapseProgress;
 
     // Calculate bottom padding for the mini-player
     // final currentState = context.watch<ss.SongstreamBloc>().state;
@@ -318,8 +364,7 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
               SliverAppBar(
                 backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                 surfaceTintColor: Colors.transparent,
-                  expandedHeight:
-                      _isSearchHeaderCompact ? kToolbarHeight : expandedHeight,
+                expandedHeight: animatedExpandedHeight,
                 pinned: true,
                 stretch: true,
                 elevation: 0,
@@ -337,10 +382,9 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
                   ),
                 ),
 
-                // Title visible only when collapsed using AnimatedOpacity
-                title: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 200),
-                  opacity: (_isCollapsed || _isSearchHeaderCompact) ? 1.0 : 0.0,
+                // Fade the compact title with the search header animation.
+                title: Opacity(
+                  opacity: _isCollapsed ? 1.0 : titleProgress,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Text(
@@ -610,12 +654,13 @@ class _ShowPlaylistState extends State<ShowPlaylist> {
                           ],
                         ),
                       ),
-                      if (_isSearchHeaderCompact)
-                        Positioned.fill(
-                          child: ColoredBox(
-                            color: Theme.of(context).scaffoldBackgroundColor,
-                          ),
+                      Positioned.fill(
+                        child: ColoredBox(
+                          color: Theme.of(context)
+                              .scaffoldBackgroundColor
+                              .withValues(alpha: artworkCoverProgress),
                         ),
+                      ),
                     ],
                   ),
                 ),
