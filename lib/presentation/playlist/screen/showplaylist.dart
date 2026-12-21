@@ -58,10 +58,36 @@ class _ShowPlaylistState extends State<ShowPlaylist>
     if (_isSearchHeaderCompact &&
         _headerCollapseController.value < 1 &&
         _headerCollapseController.status != AnimationStatus.forward) {
-      _headerCollapseController.animateTo(
+      // Collapsing via animation (not scroll) — capture current scroll position
+      // before the header shrinks, then restore it after to keep songs visible.
+      final hadScrollController = _scrollController.hasClients;
+      final offsetBefore = hadScrollController ? _scrollController.offset : 0.0;
+
+      _headerCollapseController
+          .animateTo(
         1,
         curve: Curves.easeInOutCubic,
-      );
+      )
+          .then((_) {
+        // After header collapse animation, adjust scroll position to compensate
+        // for the header height change so the user's view stays stable.
+        if (!mounted || !_scrollController.hasClients) return;
+        if (!hadScrollController || offsetBefore <= 0) return;
+
+        final screenSize = MediaQuery.sizeOf(context);
+        final expandedHeight = screenSize.height * 0.45;
+        final collapsedHeight = kToolbarHeight;
+        final heightDelta = expandedHeight - collapsedHeight;
+
+        // The header just shrank by ~heightDelta. If we were scrolled past the
+        // collapse threshold, the scroll extent shrunk but our offset didn't,
+        // causing the visible content to jump. Compensate by reducing offset.
+        final collapseThreshold = expandedHeight - collapsedHeight - 20;
+        if (offsetBefore > collapseThreshold) {
+          final adjustedOffset = (offsetBefore - heightDelta).clamp(0.0, _scrollController.position.maxScrollExtent);
+          _scrollController.jumpTo(adjustedOffset);
+        }
+      });
     } else if (!_isSearchHeaderCompact &&
         _headerCollapseController.value > 0 &&
         _headerCollapseController.status != AnimationStatus.reverse) {
