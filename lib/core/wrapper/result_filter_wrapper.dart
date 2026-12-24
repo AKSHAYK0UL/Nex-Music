@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:lucide_icons_flutter/lucide_icons_300.dart';
 import 'package:nex_music/core/services/hive_singleton.dart';
 import 'package:nex_music/model/playlistmodel.dart';
@@ -579,9 +580,11 @@ class _ResultFilterWrapperState<T> extends State<ResultFilterWrapper<T>>
             SliverPersistentHeader(
               pinned: true,
               delegate: _ResultFilterControlsSliverDelegate(
-                child: ColoredBox(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                  child: _buildFilterControls(context),
+                child: _IgnoreShowOnScreen(
+                  child: ColoredBox(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    child: _buildFilterControls(context),
+                  ),
                 ),
               ),
             ),
@@ -635,6 +638,26 @@ class _ResultFilterWrapperState<T> extends State<ResultFilterWrapper<T>>
         ],
       ),
     );
+  }
+}
+
+class _IgnoreShowOnScreen extends SingleChildRenderObjectWidget {
+  const _IgnoreShowOnScreen({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderIgnoreShowOnScreen();
+}
+
+class _RenderIgnoreShowOnScreen extends RenderProxyBox {
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {
+   
   }
 }
 

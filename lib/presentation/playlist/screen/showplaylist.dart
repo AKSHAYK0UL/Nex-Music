@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +15,7 @@ import 'package:nex_music/model/playlistmodel.dart';
 import 'package:nex_music/model/saved_playlist_model.dart';
 import 'package:nex_music/model/songmodel.dart';
 import 'package:nex_music/presentation/audio_player/widget/miniplayer.dart';
+import 'package:nex_music/presentation/playlist/widget/collapsing_playlist_header.dart';
 import 'package:nex_music/presentation/recent/widgets/recent_song_tile.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -42,87 +43,125 @@ class _ShowPlaylistState extends State<ShowPlaylist>
   ];
 
   final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<double> _scrollCollapseNotifier = ValueNotifier(0.0);
   late final AnimationController _headerCollapseController;
+  late final Listenable _headerProgressListenable;
 
-  bool _isCollapsed = false;
   bool _isSearching = false;
   bool _isSearchFocused = false;
   bool _isRestoringHeaderAfterSearch = false;
+  bool _wasAlreadyCollapsedForSearch = false;
+  bool _animatingSearchScrollOffset = false;
+  double _searchCollapseStartScrollOffset = 0.0;
   String _currentSearchQuery = '';
   double? _scrollOffsetBeforeSearch;
 
-  bool get _isSearchHeaderCompact =>
-      _isSearching || _isSearchFocused || _isRestoringHeaderAfterSearch;
+  double get _expandedHeaderHeight => MediaQuery.sizeOf(context).height * 0.45;
+  double get _collapseOffset => _expandedHeaderHeight - kToolbarHeight;
 
-  void _syncHeaderCollapseAnimation() {
-    if (_isSearchHeaderCompact &&
-        _headerCollapseController.value < 1 &&
-        _headerCollapseController.status != AnimationStatus.forward) {
-      // Collapsing via animation (not scroll) — capture current scroll position
-      // before the header shrinks, then restore it after to keep songs visible.
-      final hadScrollController = _scrollController.hasClients;
-      final offsetBefore = hadScrollController ? _scrollController.offset : 0.0;
-
-      _headerCollapseController
-          .animateTo(
-        1,
-        curve: Curves.easeInOutCubic,
-      )
-          .then((_) {
-        // After header collapse animation, adjust scroll position to compensate
-        // for the header height change so the user's view stays stable.
-        if (!mounted || !_scrollController.hasClients) return;
-        if (!hadScrollController || offsetBefore <= 0) return;
-
-        final screenSize = MediaQuery.sizeOf(context);
-        final expandedHeight = screenSize.height * 0.45;
-        final collapsedHeight = kToolbarHeight;
-        final heightDelta = expandedHeight - collapsedHeight;
-
-        // The header just shrank by ~heightDelta. If we were scrolled past the
-        // collapse threshold, the scroll extent shrunk but our offset didn't,
-        // causing the visible content to jump. Compensate by reducing offset.
-        final collapseThreshold = expandedHeight - collapsedHeight - 20;
-        if (offsetBefore > collapseThreshold) {
-          final adjustedOffset = (offsetBefore - heightDelta).clamp(0.0, _scrollController.position.maxScrollExtent);
-          _scrollController.jumpTo(adjustedOffset);
-        }
-      });
-    } else if (!_isSearchHeaderCompact &&
-        _headerCollapseController.value > 0 &&
-        _headerCollapseController.status != AnimationStatus.reverse) {
-      _headerCollapseController.animateTo(
-        0,
-        curve: Curves.easeInOutCubic,
-      );
-    }
+  double get _effectiveHeaderCollapse {
+    if (_isRestoringHeaderAfterSearch) return 1.0;
+    return math
+        .max(_scrollCollapseNotifier.value, _headerCollapseController.value)
+        .clamp(0.0, 1.0);
   }
 
-  void _captureScrollOffsetBeforeSearch() {
+  void _animateHeaderTo(double target, {required bool syncScrollOffset}) {
+    _animatingSearchScrollOffset =
+        syncScrollOffset && _searchCollapseStartScrollOffset > 0;
+    if ((_headerCollapseController.value - target).abs() < 0.001) {
+      _headerCollapseController.value = target;
+      _animatingSearchScrollOffset = false;
+      return;
+    }
+    final ticker = _headerCollapseController.animateTo(
+      target,
+      curve: target >= 0.5
+          ? CollapsingHeaderCurves.searchCollapse
+          : CollapsingHeaderCurves.searchExpand,
+    );
+    ticker.whenComplete(() {
+      if (mounted) _animatingSearchScrollOffset = false;
+    });
+  }
+
+  void _onHeaderCollapseTick() {
+    if (!mounted) return;
+    if (_scrollController.hasClients && _animatingSearchScrollOffset) {
+      final targetOffset = _searchCollapseStartScrollOffset *
+          (1 - _headerCollapseController.value);
+      final clamped = targetOffset.clamp(
+        0.0,
+        _scrollController.position.maxScrollExtent,
+      );
+      if ((_scrollController.offset - clamped).abs() > 0.5) {
+        _scrollController.jumpTo(clamped);
+      }
+    }
+    setState(() {});
+  }
+
+  void _captureScrollStateBeforeSearch() {
     if (_scrollOffsetBeforeSearch != null) return;
 
-    final expandedHeight = MediaQuery.sizeOf(context).height * 0.45;
-    final collapseThreshold = expandedHeight - kToolbarHeight - 20;
     final offset =
         _scrollController.hasClients ? _scrollController.offset : 0.0;
-    if (_isCollapsed || offset > collapseThreshold) {
-      _scrollOffsetBeforeSearch = offset;
-    }
+    final alreadyCollapsed = offset >= _collapseOffset;
+    _scrollOffsetBeforeSearch = offset;
+    _wasAlreadyCollapsedForSearch = alreadyCollapsed;
+    _searchCollapseStartScrollOffset = alreadyCollapsed ? 0.0 : offset;
+  }
+
+  void _clearSearchScrollState() {
+    _scrollOffsetBeforeSearch = null;
+    _wasAlreadyCollapsedForSearch = false;
+    _searchCollapseStartScrollOffset = 0.0;
+    _animatingSearchScrollOffset = false;
   }
 
   void _handleSearchFocusChanged(bool hasFocus) {
     if (_isSearchFocused == hasFocus) return;
-    if (hasFocus) _captureScrollOffsetBeforeSearch();
 
-    setState(() => _isSearchFocused = hasFocus);
+    if (hasFocus) {
+      _captureScrollStateBeforeSearch();
+      setState(() => _isSearchFocused = true);
 
-    if (!hasFocus &&
-        !_isSearching &&
-        !_isRestoringHeaderAfterSearch &&
-        _scrollOffsetBeforeSearch != null) {
-      _restoreHeaderAfterSearch(_scrollOffsetBeforeSearch!);
+      // If the user is already scrolled past the expanded header (e.g. song #20),
+      // the SliverAppBar is already collapsed visually. Leave expandedHeight and
+      // scrollController untouched so the visible song does not move at all.
+      if (_wasAlreadyCollapsedForSearch && !_isSearching) {
+        return;
+      }
+
+      if (_headerCollapseController.value < 1) {
+        _animateHeaderTo(
+          1,
+          syncScrollOffset: _searchCollapseStartScrollOffset > 0,
+        );
+      }
+      return;
+    }
+
+    setState(() => _isSearchFocused = false);
+
+    if (_isSearching || _isRestoringHeaderAfterSearch) return;
+
+    if (_headerCollapseController.value <= 0) {
+      _clearSearchScrollState();
+      return;
+    }
+
+    final currentOffset =
+        _scrollController.hasClients ? _scrollController.offset : 0.0;
+    if (currentOffset > 1.0) {
+      // User scrolled down while header was compact (expandedHeight == kToolbarHeight).
+      // Expand back while adding heightDelta to scroll offset so the same song stays put.
+      _restoreHeaderAfterSearch(currentOffset + _collapseOffset);
     } else {
-      _syncHeaderCollapseAnimation();
+      final startOffset = _searchCollapseStartScrollOffset;
+      _animateHeaderTo(0, syncScrollOffset: startOffset > 0);
+      _scrollOffsetBeforeSearch = null;
+      _wasAlreadyCollapsedForSearch = false;
     }
   }
 
@@ -132,57 +171,94 @@ class _ShowPlaylistState extends State<ShowPlaylist>
 
     if (hasQuery) {
       if (!_isSearching) {
-        _captureScrollOffsetBeforeSearch();
+        final currentOffset =
+            _scrollController.hasClients ? _scrollController.offset : 0.0;
+        final currentlyCollapsed = _headerCollapseController.value == 0.0 &&
+            currentOffset >= _collapseOffset;
+        if (_headerCollapseController.value == 0.0) {
+          _scrollOffsetBeforeSearch = currentOffset;
+          _wasAlreadyCollapsedForSearch = currentlyCollapsed;
+          _searchCollapseStartScrollOffset =
+              currentlyCollapsed ? 0.0 : currentOffset;
+        }
+        _animatingSearchScrollOffset = false;
         setState(() {
           _isSearching = true;
           _isRestoringHeaderAfterSearch = false;
         });
-        _syncHeaderCollapseAnimation();
+
+        if (currentlyCollapsed) {
+          // Header is already visually collapsed; snap expandedHeight down
+          // without animating and show matching results from the top.
+          _headerCollapseController.value = 1.0;
+          if (_scrollController.hasClients && _scrollController.offset != 0.0) {
+            _scrollController.jumpTo(0.0);
+          }
+        } else if (_headerCollapseController.value < 1) {
+          _animateHeaderTo(
+            1,
+            syncScrollOffset: _searchCollapseStartScrollOffset > 0,
+          );
+        }
       }
       return;
     }
 
     if (!_isSearching) return;
-    final scrollOffset = _scrollOffsetBeforeSearch;
-    if (scrollOffset == null) {
-      setState(() => _isSearching = false);
-      _syncHeaderCollapseAnimation();
+
+    if (_wasAlreadyCollapsedForSearch) {
+      final savedOffset = _scrollOffsetBeforeSearch ?? _collapseOffset;
+      _restoreHeaderAfterSearch(savedOffset);
       return;
     }
 
-    _restoreHeaderAfterSearch(scrollOffset);
+    setState(() => _isSearching = false);
+    if (!_isSearchFocused && _headerCollapseController.value > 0) {
+      final currentOffset =
+          _scrollController.hasClients ? _scrollController.offset : 0.0;
+      if (currentOffset > 1.0) {
+        _restoreHeaderAfterSearch(currentOffset + _collapseOffset);
+      } else {
+        final startOffset = _searchCollapseStartScrollOffset;
+        _animateHeaderTo(0, syncScrollOffset: startOffset > 0);
+        _scrollOffsetBeforeSearch = null;
+        _wasAlreadyCollapsedForSearch = false;
+      }
+    }
   }
 
-  void _restoreHeaderAfterSearch(double scrollOffset) {
+  void _restoreHeaderAfterSearch(double targetScrollOffset) {
+    _animatingSearchScrollOffset = false;
     setState(() {
       _isSearching = false;
       _isRestoringHeaderAfterSearch = true;
     });
-    _syncHeaderCollapseAnimation();
+    _headerCollapseController.value = 0.0;
 
-    // Restore the old position after the unfiltered list has its scroll extent
-    // back, while keeping the artwork covered until the header is collapsed.
+    // Restore the exact scroll position after the unfiltered list and full
+    // SliverAppBar extent are laid out, while keeping the artwork covered.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _currentSearchQuery.trim().isNotEmpty) return;
 
+      var resolvedOffset = targetScrollOffset;
       if (_scrollController.hasClients) {
         final maxScrollExtent = _scrollController.position.maxScrollExtent;
-        final collapseOffset =
-            MediaQuery.sizeOf(context).height * 0.45 - kToolbarHeight;
-        final desiredOffset =
-            scrollOffset > collapseOffset ? scrollOffset : collapseOffset;
-        final targetOffset =
-            desiredOffset.clamp(0.0, maxScrollExtent).toDouble();
-        if (_scrollController.offset != targetOffset) {
-          _scrollController.jumpTo(targetOffset);
+        final desiredOffset = targetScrollOffset > _collapseOffset
+            ? targetScrollOffset
+            : _collapseOffset;
+        resolvedOffset = desiredOffset.clamp(0.0, maxScrollExtent).toDouble();
+        if ((_scrollController.offset - resolvedOffset).abs() > 0.5) {
+          _scrollController.jumpTo(resolvedOffset);
         }
       }
 
       setState(() {
         _isRestoringHeaderAfterSearch = false;
-        _scrollOffsetBeforeSearch = null;
+        _scrollCollapseNotifier.value = _collapseOffset > 0
+            ? (resolvedOffset / _collapseOffset).clamp(0.0, 1.0)
+            : 0.0;
+        _clearSearchScrollState();
       });
-      _syncHeaderCollapseAnimation();
     });
   }
 
@@ -192,9 +268,11 @@ class _ShowPlaylistState extends State<ShowPlaylist>
     _headerCollapseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 420),
-    )..addListener(() {
-      if (mounted) setState(() {});
-    });
+    )..addListener(_onHeaderCollapseTick);
+    _headerProgressListenable = Listenable.merge([
+      _scrollCollapseNotifier,
+      _headerCollapseController,
+    ]);
     context.read<PlaylistBloc>().add(GetPlaylistEvent(
           playlistId: widget.playlistData.playListId,
           playlistName: widget.playlistData.playlistName,
@@ -211,19 +289,14 @@ class _ShowPlaylistState extends State<ShowPlaylist>
   void _scrollListener() {
     if (!_scrollController.hasClients) return;
 
-    //=
-    final screenSize = MediaQuery.sizeOf(context);
-    final expandedHeight = screenSize.height * 0.45;
-    final threshold = expandedHeight - kToolbarHeight - 20;
-
-    if (_scrollController.offset > threshold && !_isCollapsed) {
-      setState(() {
-        _isCollapsed = true;
-      });
-    } else if (_scrollController.offset <= threshold && _isCollapsed) {
-      setState(() {
-        _isCollapsed = false;
-      });
+    final collapseOffset = _collapseOffset;
+    final nextProgress = collapseOffset > 0
+        ? (_scrollController.offset / collapseOffset).clamp(0.0, 1.0)
+        : 0.0;
+    if ((_scrollCollapseNotifier.value - nextProgress).abs() > 0.002 ||
+        (nextProgress == 0.0 && _scrollCollapseNotifier.value != 0.0) ||
+        (nextProgress == 1.0 && _scrollCollapseNotifier.value != 1.0)) {
+      _scrollCollapseNotifier.value = nextProgress;
     }
 
     if (_scrollController.position.pixels >=
@@ -244,6 +317,7 @@ class _ShowPlaylistState extends State<ShowPlaylist>
   void dispose() {
     _scrollController.removeListener(_scrollListener);
     _scrollController.dispose();
+    _scrollCollapseNotifier.dispose();
     _headerCollapseController.dispose();
     super.dispose();
   }
@@ -290,7 +364,7 @@ class _ShowPlaylistState extends State<ShowPlaylist>
           isSaved = state.lastIsSaved ?? false;
         }
 
-        return _GlassIconButton(
+        return CollapsingGlassIconButton(
           icon: isSaved ? CupertinoIcons.delete : CupertinoIcons.add,
           tooltip: isSaved ? 'Remove from library' : 'Add to library',
           iconColor: isSaved ? Colors.red : Colors.white,
@@ -323,16 +397,6 @@ class _ShowPlaylistState extends State<ShowPlaylist>
     final screenSize = MediaQuery.sizeOf(context);
     final expandedHeight = screenSize.height * 0.45;
     final collapseProgress = _headerCollapseController.value;
-    final artworkCoverProgress = const Interval(
-      0.14,
-      1,
-      curve: Curves.easeInOutCubic,
-    ).transform(collapseProgress);
-    final titleProgress = const Interval(
-      0.52,
-      1,
-      curve: Curves.easeOutCubic,
-    ).transform(collapseProgress);
     final animatedExpandedHeight = expandedHeight +
         (kToolbarHeight - expandedHeight) * collapseProgress;
 
@@ -400,38 +464,31 @@ class _ShowPlaylistState extends State<ShowPlaylist>
                 leading: Padding(
                   padding: const EdgeInsets.only(left: 8),
                   child: Center(
-                    child: _GlassIconButton(
+                    child: CollapsingGlassIconButton(
                       icon: CupertinoIcons.chevron_back,
                       tooltip: 'Back',
+                      progressListenable: _headerProgressListenable,
+                      progressBuilder: () => _effectiveHeaderCollapse,
                       onPressed: () => context.pop(),
                     ),
                   ),
                 ),
 
-                // Fade the compact title with the search header animation.
-                title: Opacity(
-                  opacity: _isCollapsed ? 1.0 : titleProgress,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      widget.playlistData.playlistName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurface,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
+                // Smoothly fade and slide the compact title in as header collapses.
+                title: CollapsingHeaderTitle(
+                  progressListenable: _headerProgressListenable,
+                  progressBuilder: () => _effectiveHeaderCollapse,
+                  title: widget.playlistData.playlistName,
                 ),
                 centerTitle: true,
                 actions: [
                   Padding(
                     padding: const EdgeInsets.only(right: 10),
-                    child: _GlassIconButton(
+                    child: CollapsingGlassIconButton(
                       icon: CupertinoIcons.share,
                       tooltip: 'Share',
+                      progressListenable: _headerProgressListenable,
+                      progressBuilder: () => _effectiveHeaderCollapse,
                       onPressed: () async {
                         await SharePlus.instance.share(
                           ShareParams(
@@ -445,249 +502,193 @@ class _ShowPlaylistState extends State<ShowPlaylist>
                   ),
                 ],
                 flexibleSpace: FlexibleSpaceBar(
+                  collapseMode: CollapseMode.pin,
                   stretchModes: const [
                     StretchMode.zoomBackground,
                     StretchMode.blurBackground,
                   ],
-                  background: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Background Image
-                      Container(
-                        height: 30,
-                        color: Theme.of(context).scaffoldBackgroundColor,
-                        child: cacheImage(
-                            imageUrl: widget.playlistData.thumbnail,
-                            width: double.infinity,
-                            height: double.infinity,
-                            isRecommendedPlaylist: true),
-                      ),
-                      // Gradient Overlay
-                      Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.1),
-                              Colors.transparent,
-                              Colors.black.withValues(alpha: 0.4),
-                              Colors.black.withValues(alpha: 0.85),
-                            ],
-                            stops: const [0.0, 0.4, 0.7, 1.0],
+                  background: CollapsingHeaderBackground(
+                    progressListenable: _headerProgressListenable,
+                    progressBuilder: () => _effectiveHeaderCollapse,
+                    artwork: cacheImage(
+                      imageUrl: widget.playlistData.thumbnail,
+                      width: double.infinity,
+                      height: double.infinity,
+                      isRecommendedPlaylist: true,
+                    ),
+                    headerContent: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        // Metadata
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Text(
+                            widget.playlistData.playlistName,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'System',
+                              color: Colors.white,
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.3,
+                            ),
                           ),
                         ),
-                      ),
-                      // Expanded Header Content (Title, Counts, Buttons)
-                      Positioned(
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            // Metadata
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 20),
-                              child: Text(
-                                widget.playlistData.playlistName,
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: 'System',
-                                  color: Colors.white,
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.3,
+                        const SizedBox(height: 6),
+                        Text(
+                          isLoading ? "Loading..." : "$totalSongs SONGS",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.7),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              _buildLibraryActionButton(context),
+                              const SizedBox(width: 18),
+                              Container(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(30),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.2),
+                                      blurRadius: 14,
+                                      offset: const Offset(0, 5),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ),
-                            // const SizedBox(height: 6),
-                            // Text(
-                            //  widget.playlistData.artistBasic.name.toUpperCase(),
-                            //   textAlign: TextAlign.center,
-                            //   style: TextStyle(
-                            //     color: Colors.white.withValues(alpha:0.7),
-                            //     fontSize: 11,
-                            //     fontWeight: FontWeight.w600,
-                            //     letterSpacing: 0.5,
+                                child: TextButton.icon(
+                                  onPressed: () async {
+                                    if (songs.isEmpty) return;
+                                    context.read<ss.SongstreamBloc>().add(
+                                          ss.PlaySongFromPlaylistEvent(
+                                            songData: songs.first,
+                                            songIndex: 0,
+                                            playlistSongs: songs,
+                                          ),
+                                        );
 
-                            //   ),
-                            //   maxLines: 1,
-                            //   overflow: TextOverflow.ellipsis,
-                            // ),
-                            const SizedBox(height: 6),
-                            Text(
-                              isLoading ? "Loading..." : "$totalSongs SONGS",
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.7),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-
-                            Padding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  _buildLibraryActionButton(context),
-                                  const SizedBox(width: 18),
-                                  Container(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(30),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black
-                                              .withValues(alpha: 0.2),
-                                          blurRadius: 14,
-                                          offset: const Offset(0, 5),
-                                        ),
-                                      ],
-                                    ),
-                                    child: TextButton.icon(
-                                      onPressed: () async {
-                                        if (songs.isEmpty) return;
-                                        context.read<ss.SongstreamBloc>().add(
-                                              ss.PlaySongFromPlaylistEvent(
-                                                songData: songs.first,
-                                                songIndex: 0,
-                                                playlistSongs: songs,
-                                              ),
-                                            );
-
-                                        if (songs.length < totalSongs) {
-                                          final repository = context
-                                              .read<PlaylistBloc>()
-                                              .repository;
-                                          var fetchIndex = songs.length;
-                                          final allSongs =
-                                              List<Songmodel>.from(songs);
-                                          while (fetchIndex < totalSongs) {
-                                            try {
-                                              final data =
-                                                  await repository.getPlayList(
-                                                widget.playlistData.playListId,
-                                                fetchIndex,
-                                                isAlbum: widget.isAlbum,
-                                              );
-                                              if (data.playlistSongs.isEmpty) {
-                                                break;
-                                              }
-                                              allSongs
-                                                  .addAll(data.playlistSongs);
-                                              fetchIndex +=
-                                                  data.playlistSongs.length;
-                                            } catch (_) {
-                                              break;
-                                            }
-                                          }
-
-                                          if (context.mounted) {
-                                            context
-                                                .read<ss.SongstreamBloc>()
-                                                .add(
-                                                  ss.UpdatePlaylistSongsEvent(
-                                                      updatedPlaylist:
-                                                          allSongs),
-                                                );
-                                          }
-                                        }
-                                      },
-                                      icon: const Icon(
-                                        CupertinoIcons.play_fill,
-                                        size: 19,
-                                      ),
-                                      label: const Text(
-                                        'Play',
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      style: TextButton.styleFrom(
-                                        foregroundColor: Colors.black,
-                                        backgroundColor: Colors.white,
-                                        minimumSize: const Size(120, 44),
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 30),
-                                        shape: const StadiumBorder(),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 18),
-                                  _GlassIconButton(
-                                    icon: CupertinoIcons.shuffle,
-                                    tooltip: 'Shuffle',
-                                    bubbleSize: 42,
-                                    onPressed: () async {
-                                      if (songs.isEmpty) return;
-                                      final shuffled =
-                                          List<Songmodel>.from(songs)
-                                            ..shuffle();
-                                      context.read<ss.SongstreamBloc>().add(
-                                            ss.PlaySongFromPlaylistEvent(
-                                              songData: shuffled.first,
-                                              songIndex: 0,
-                                              playlistSongs: shuffled,
-                                            ),
+                                    if (songs.length < totalSongs) {
+                                      final repository = context
+                                          .read<PlaylistBloc>()
+                                          .repository;
+                                      var fetchIndex = songs.length;
+                                      final allSongs =
+                                          List<Songmodel>.from(songs);
+                                      while (fetchIndex < totalSongs) {
+                                        try {
+                                          final data =
+                                              await repository.getPlayList(
+                                            widget.playlistData.playListId,
+                                            fetchIndex,
+                                            isAlbum: widget.isAlbum,
                                           );
-                                      showSnackbar(context, 'Shuffling...');
-
-                                      if (songs.length < totalSongs) {
-                                        final repository = context
-                                            .read<PlaylistBloc>()
-                                            .repository;
-                                        var fetchIndex = songs.length;
-                                        final allSongs =
-                                            List<Songmodel>.from(songs);
-                                        while (fetchIndex < totalSongs) {
-                                          try {
-                                            final data =
-                                                await repository.getPlayList(
-                                              widget.playlistData.playListId,
-                                              fetchIndex,
-                                              isAlbum: widget.isAlbum,
-                                            );
-                                            if (data.playlistSongs.isEmpty)
-                                              break;
-                                            allSongs.addAll(data.playlistSongs);
-                                            fetchIndex +=
-                                                data.playlistSongs.length;
-                                          } catch (_) {
+                                          if (data.playlistSongs.isEmpty) {
                                             break;
                                           }
-                                        }
-                                        if (context.mounted) {
-                                          allSongs.shuffle();
-                                          context.read<ss.SongstreamBloc>().add(
-                                                ss.UpdatePlaylistSongsEvent(
-                                                    updatedPlaylist: allSongs),
-                                              );
+                                          allSongs.addAll(data.playlistSongs);
+                                          fetchIndex +=
+                                              data.playlistSongs.length;
+                                        } catch (_) {
+                                          break;
                                         }
                                       }
-                                    },
+
+                                      if (context.mounted) {
+                                        context.read<ss.SongstreamBloc>().add(
+                                              ss.UpdatePlaylistSongsEvent(
+                                                  updatedPlaylist: allSongs),
+                                            );
+                                      }
+                                    }
+                                  },
+                                  icon: const Icon(
+                                    CupertinoIcons.play_fill,
+                                    size: 19,
                                   ),
-                                ],
+                                  label: const Text(
+                                    'Play',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Colors.black,
+                                    backgroundColor: Colors.white,
+                                    minimumSize: const Size(120, 44),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 30),
+                                    shape: const StadiumBorder(),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 18),
+                              CollapsingGlassIconButton(
+                                icon: CupertinoIcons.shuffle,
+                                tooltip: 'Shuffle',
+                                bubbleSize: 42,
+                                onPressed: () async {
+                                  if (songs.isEmpty) return;
+                                  final shuffled = List<Songmodel>.from(songs)
+                                    ..shuffle();
+                                  context.read<ss.SongstreamBloc>().add(
+                                        ss.PlaySongFromPlaylistEvent(
+                                          songData: shuffled.first,
+                                          songIndex: 0,
+                                          playlistSongs: shuffled,
+                                        ),
+                                      );
+                                  showSnackbar(context, 'Shuffling...');
+
+                                  if (songs.length < totalSongs) {
+                                    final repository = context
+                                        .read<PlaylistBloc>()
+                                        .repository;
+                                    var fetchIndex = songs.length;
+                                    final allSongs =
+                                        List<Songmodel>.from(songs);
+                                    while (fetchIndex < totalSongs) {
+                                      try {
+                                        final data =
+                                            await repository.getPlayList(
+                                          widget.playlistData.playListId,
+                                          fetchIndex,
+                                          isAlbum: widget.isAlbum,
+                                        );
+                                        if (data.playlistSongs.isEmpty) break;
+                                        allSongs.addAll(data.playlistSongs);
+                                        fetchIndex += data.playlistSongs.length;
+                                      } catch (_) {
+                                        break;
+                                      }
+                                    }
+                                    if (context.mounted) {
+                                      allSongs.shuffle();
+                                      context.read<ss.SongstreamBloc>().add(
+                                            ss.UpdatePlaylistSongsEvent(
+                                                updatedPlaylist: allSongs),
+                                          );
+                                    }
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      Positioned.fill(
-                        child: ColoredBox(
-                          color: Theme.of(context)
-                              .scaffoldBackgroundColor
-                              .withValues(alpha: artworkCoverProgress),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1008,50 +1009,4 @@ class _ShowPlaylistState extends State<ShowPlaylist>
 //       },
 //     );
 //   }
-}
-
-class _GlassIconButton extends StatelessWidget {
-  static const double _iconSize = 18;
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
-  final Color iconColor;
-  final double bubbleSize;
-
-  const _GlassIconButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-    this.iconColor = Colors.white,
-    this.bubbleSize = 38,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: GestureDetector(
-        onTap: onPressed,
-        child: ClipOval(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-            child: Container(
-              width: bubbleSize,
-              height: bubbleSize,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.14),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.32),
-                  width: 0.8,
-                ),
-              ),
-              child: Icon(icon, color: iconColor, size: _iconSize),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
